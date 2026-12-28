@@ -1,0 +1,164 @@
+# Engineering-domain classification (background stage 97 `domain_classify`, src/eidos/domain).
+# All vocabulary lives here; the code only interprets the rules. Labels are multi-label; a unit no rule labels
+# stays `unclassified` (never forced). Inherited labels (object -> view -> page -> TOC node -> parent) are
+# resolved at query time (eidos.domain.lookup.effective_domains) and never stored.
+#
+# Rule kinds (ruleset domain_rules):
+#   params      tunables (one rule, kind params)
+#   label       when <condition> then {domains: [...], cue: "...", weak: false}; optional `levels`
+#               restricts the rule to unit levels: toc_node | page | region | object | entity
+# A unit's fields (what conditions can test):
+#   toc_node  level, title, doc_kind, drawing_type (= doc_kind), discipline, doc_number
+#   page      level, title (title block), drawing_type, discipline (title-block classification), doc_number
+#             (title-block drawing number), page_family, title_block_discipline
+#   region    level, title (view label), region_type, region_subtype, discipline, tags (tags inside the view)
+#   object    level, object_type, object_subtype, category, entity_type, tag, title, discipline
+#   entity    level, entity_type, tag (canonical identifier), title (canonical name), discipline
+# All matching rules contribute (union). Domains of `weak` rules only count when no strong rule matched; a unit
+# labelled only by weak rules is `ambiguous`. `domains: []` documents an explicit "no label" mapping.
+
+taxonomies:
+  engineering_domain:
+    - {key: piping, label: Piping}
+    - {key: instrumentation, label: Instrumentation}
+    - {key: civil, label: Civil}
+    - {key: electrical, label: Electrical}
+    - {key: shared, label: Shared / cross-domain, description: "Evidence that genuinely spans several domains"}
+    - {key: unknown, label: Unknown, description: "Not classified (never a forced label)"}
+
+rulesets:
+  - ruleset_key: domain_rules
+    version: 1
+    description: Engineering domain labels from discipline, doc kind / drawing type, titles, tags and title-block codes
+    rules:
+      - id: params
+        kind: params
+        then:
+          taxonomy: engineering_domain
+          taxonomy_version: 1
+          view_region_types: [view]
+          object_types: [finding, diagram_component]   # tagged objects classified individually
+          object_require_tag: true                      # ... only when they carry structured_content.tag
+          view_tags_max: 200                            # tags of objects inside a view used as its `tags` field
+          store_unclassified_levels: [toc_node, page, region]   # objects / entities without a label get no row
+          toc_node_types: [section, document, subsection]
+          model_levels: [toc_node, page, region, object, entity]
+          model_text_max_chars: 1500
+
+      # ---------------------------------------------------------------- discipline column -> domains
+      - {id: disc_process, kind: label, priority: 10, when: {field: discipline, in: [process]}, then: {domains: [piping, instrumentation], cue: "discipline process"}}
+      - {id: disc_piping, kind: label, priority: 10, when: {field: discipline, in: [piping]}, then: {domains: [piping], cue: "discipline piping"}}
+      - {id: disc_civil, kind: label, priority: 10, when: {field: discipline, in: [civil, civil_structural, structural]}, then: {domains: [civil], cue: "discipline civil/structural"}}
+      - {id: disc_instrumentation, kind: label, priority: 10, when: {field: discipline, in: [instrumentation, instrument, instrumentation_control, control]}, then: {domains: [instrumentation], cue: "discipline instrumentation"}}
+      - {id: disc_electrical, kind: label, priority: 10, when: {field: discipline, in: [electrical]}, then: {domains: [electrical], cue: "discipline electrical"}}
+      - {id: disc_no_label, kind: label, priority: 10, when: {field: discipline, in: [mechanical, hvac, safety, quality, general]}, then: {domains: []}}
+
+      # ---------------------------------------------------------------- doc kind / drawing type -> domains
+      - {id: dt_pid, kind: label, priority: 20, when: {field: drawing_type, in: [pid]}, then: {domains: [piping, instrumentation], cue: "P&ID"}}
+      - {id: dt_pfd, kind: label, priority: 20, when: {field: drawing_type, in: [pfd]}, then: {domains: [piping], cue: "PFD"}}
+      - {id: dt_sld, kind: label, priority: 20, when: {field: drawing_type, in: [sld]}, then: {domains: [electrical], cue: "single line diagram"}}
+      - {id: dt_piping, kind: label, priority: 20, when: {field: drawing_type, in: [isometric, plot_plan]}, then: {domains: [piping], cue: "isometric / plot plan"}}
+      - {id: dt_civil, kind: label, priority: 20, when: {field: drawing_type, in: [civil_detail]}, then: {domains: [civil], cue: "civil / structural detail"}}
+
+      # ---------------------------------------------------------------- titles (TOC, title block, view label)
+      - id: title_electrical
+        kind: label
+        priority: 30
+        levels: [toc_node, page, region]
+        when: {field: title, regex: 'CABLE\s+(?:SCHEDULE|LIST|ROUTING|TRAY|INTERCONNECTION)|SINGLE\s+LINE|\bSLD\b|EARTHING|GROUNDING|LIGHTING\s+LAYOUT|SUBSTATION|SWITCH\s*GEAR|\bMCC\b|TRANSFORMER|ELECTRICAL|LOAD\s+LIST|POWER\s+DISTRIBUTION', flags: i}
+        then: {domains: [electrical], cue: "electrical title"}
+      - id: title_instrumentation
+        kind: label
+        priority: 30
+        levels: [toc_node, page, region]
+        when: {field: title, regex: 'INSTRUMENT(?:ATION)?\s+(?:INDEX|LIST|SCHEDULE|DATA\s*SHEETS?|HOOK[\s-]*UP|LOCATION|LAYOUT|CABLE)|LOOP\s+DIAGRAM|CONTROL\s+(?:PHILOSOPHY|NARRATIVE|SYSTEM)|\bDCS\b|\bPLC\b|\bF\s*&\s*G\b|CAUSE\s*(?:&|AND)\s*EFFECT|INSTRUMENTATION', flags: i}
+        then: {domains: [instrumentation], cue: "instrumentation title"}
+      - id: title_piping
+        kind: label
+        priority: 30
+        levels: [toc_node, page, region]
+        when: {field: title, regex: '\bPIPING\b|PIPE\s+(?:SUPPORT|RACK|ROUTING)|ISOMETRIC|LINE\s+LIST|VALVE\s+(?:LIST|MATERIAL)|PIPING\s+MATERIAL|P\s*&\s*I\.?\s*D|PIPING\s*(?:&|AND)\s*INSTRUMENT', flags: i}
+        then: {domains: [piping], cue: "piping title"}
+      - id: title_pid_instrumentation
+        kind: label
+        priority: 31
+        levels: [toc_node, page, region]
+        when: {field: title, regex: 'P\s*&\s*I\.?\s*D|PIPING\s*(?:&|AND)\s*INSTRUMENT', flags: i}
+        then: {domains: [instrumentation], cue: "P&ID title"}
+      - id: title_civil
+        kind: label
+        priority: 30
+        levels: [toc_node, page, region]
+        when: {field: title, regex: 'FOUNDATION|\bRCC\b|\bPCC\b|PAVING|DRAIN(?:AGE)?|\bTRENCH\b|PEDESTAL|CULVERT|STRUCTURAL|\bCIVIL\b|\bPIL(?:E|ING)\b|SOIL\s+INVESTIGATION|BOUNDARY\s+WALL|STEEL\s+STRUCTURE|GRADING|REINFORCEMENT', flags: i}
+        then: {domains: [civil], cue: "civil title"}
+
+      # ---------------------------------------------------------------- title-block discipline codes
+      - id: code_electrical
+        kind: label
+        priority: 40
+        levels: [toc_node, page]
+        when: {any: [{field: doc_number, regex: '(?:^|[-_/])(?:EL|EE|ELE|ELEC)(?:[-_/]|$)'}, {field: title_block_discipline, regex: '^\s*(?:EL|ELE|ELEC|ELECTRICAL)\b', flags: i}]}
+        then: {domains: [electrical], cue: "title-block code electrical"}
+      - id: code_instrumentation
+        kind: label
+        priority: 40
+        levels: [toc_node, page]
+        when: {any: [{field: doc_number, regex: '(?:^|[-_/])(?:IN|IC|INS|INST)(?:[-_/]|$)'}, {field: title_block_discipline, regex: '^\s*(?:IN|INS|INST|INSTRUMENTATION|C\s*&\s*I)\b', flags: i}]}
+        then: {domains: [instrumentation], cue: "title-block code instrumentation"}
+      - id: code_piping
+        kind: label
+        priority: 40
+        levels: [toc_node, page]
+        when: {any: [{field: doc_number, regex: '(?:^|[-_/])(?:PI|PP|PIP)(?:[-_/]|$)'}, {field: title_block_discipline, regex: '^\s*(?:PI|PIP|PIPING)\b', flags: i}]}
+        then: {domains: [piping], cue: "title-block code piping"}
+      - id: code_civil
+        kind: label
+        priority: 40
+        levels: [toc_node, page]
+        when: {any: [{field: doc_number, regex: '(?:^|[-_/])(?:CV|CS|CIV|ST|STR)(?:[-_/]|$)'}, {field: title_block_discipline, regex: '^\s*(?:CV|CIV|CIVIL|STR|STRUCTURAL)\b', flags: i}]}
+        then: {domains: [civil], cue: "title-block code civil"}
+
+      # ---------------------------------------------------------------- tags (objects, entities, views)
+      - id: tag_instrument
+        kind: label
+        priority: 50
+        levels: [object, entity, region]
+        when: {any: [{field: tag, regex: '(?:^|[\s,;(])(?:\d{3}-)?(?:FT|PT|LT|TT|AT|DPT|PDT|FE|FI|PI|LI|TI|FIC|PIC|LIC|TIC|FIT|PIT|LIT|TIT|FV|PV|LV|TV|XV|HV|SDV|BDV|ESDV|PSV|PRV|TSV|FCV|PCV|LCV|TCV|PG|TG|LG|FS|PS|LS|TS|PSH|PSL|PSHH|PSLL|LSH|LSL|LSHH|LSLL|TSH|TSL|PDI|ZSO|ZSC|ZT|SV)-?\d{2,6}[A-Z]?\b'},
+                     {field: tags, regex: '(?:^|[\s,;(])(?:\d{3}-)?(?:FT|PT|LT|TT|AT|DPT|PDT|FE|FI|PI|LI|TI|FIC|PIC|LIC|TIC|FIT|PIT|LIT|TIT|FV|PV|LV|TV|XV|HV|SDV|BDV|ESDV|PSV|PRV|TSV|FCV|PCV|LCV|TCV|PG|TG|LG|FS|PS|LS|TS|PSH|PSL|PSHH|PSLL|LSH|LSL|LSHH|LSLL|TSH|TSL|PDI|ZSO|ZSC|ZT|SV)-?\d{2,6}[A-Z]?\b'}]}
+        then: {domains: [instrumentation], cue: "instrument tag"}
+      - id: tag_line_number
+        kind: label
+        priority: 51
+        levels: [object, entity, region]
+        when: {any: [{field: tag, regex: '\d{1,2}(?:\.\d+)?(?:"|”|''''|\s?IN)\s?-\s?[A-Z]{1,4}\s?-\s?\d{3,6}'},
+                     {field: tags, regex: '\d{1,2}(?:\.\d+)?(?:"|”|''''|\s?IN)\s?-\s?[A-Z]{1,4}\s?-\s?\d{3,6}'}]}
+        then: {domains: [piping], cue: "line number"}
+      - id: tag_cable
+        kind: label
+        priority: 52
+        levels: [object, entity, region]
+        when: {any: [{field: tag, regex: '(?:^|[\s,;(])(?:CBL|CAB|EC|PC|PWC)-?\d{2,6}[A-Z]?\b'},
+                     {field: tags, regex: '(?:^|[\s,;(])(?:CBL|CAB|EC|PC|PWC)-?\d{2,6}[A-Z]?\b'}]}
+        then: {domains: [electrical], cue: "cable tag"}
+      - id: tag_electrical_equipment
+        kind: label
+        priority: 53
+        levels: [object, entity, region]
+        when: {any: [{field: tag, regex: '(?:^|[\s,;(])(?:\d{3}-)?(?:TR|MCC|PMCC|SWGR|SWBD|PDB|LDB|DB|UPS|DG|VFD|NGR)-?\d{1,5}[A-Z]?\b'},
+                     {field: tags, regex: '(?:^|[\s,;(])(?:\d{3}-)?(?:TR|MCC|PMCC|SWGR|SWBD|PDB|LDB|DB|UPS|DG|VFD|NGR)-?\d{1,5}[A-Z]?\b'}]}
+        then: {domains: [electrical], cue: "electrical equipment tag"}
+      - id: tag_structural_member
+        kind: label
+        priority: 54
+        levels: [object, entity, region]
+        when: {any: [{field: tag, regex: '\b(?:ISMB|ISMC|ISA|ISHB|ISLB|ISJB|UB|UC|HEA|HEB|IPE|W\d{1,2}X)\s?\d{2,4}\b'},
+                     {field: tags, regex: '\b(?:ISMB|ISMC|ISA|ISHB|ISLB|ISJB|UB|UC|HEA|HEB|IPE|W\d{1,2}X)\s?\d{2,4}\b'}]}
+        then: {domains: [civil], cue: "structural member code"}
+
+      # ---------------------------------------------------------------- tag category / entity type
+      - {id: et_instrument_specific, kind: label, priority: 60, levels: [object, entity], when: {field: entity_type, in: [transmitter, indicator, gauge, controller, switch, analyzer, sensor, flow_element, control_valve]}, then: {domains: [instrumentation], cue: "instrument entity type"}}
+      - {id: et_instrument_generic, kind: label, priority: 61, levels: [object, entity], when: {any: [{field: entity_type, in: [instrument]}, {field: category, in: [instrument]}]}, then: {domains: [instrumentation], cue: "generic instrument-like tag", weak: true}}
+      - {id: et_line, kind: label, priority: 60, levels: [object, entity], when: {any: [{field: entity_type, in: [line, pipe]}, {field: category, in: [line, pipe_spec]}]}, then: {domains: [piping], cue: "line / pipe"}}
+      - {id: et_valve, kind: label, priority: 60, levels: [object, entity], when: {any: [{field: entity_type, in: [valve, safety_valve, on_off_valve, check_valve, manual_valve]}, {field: category, in: [valve]}]}, then: {domains: [piping], cue: "valve"}}
+      - {id: et_electrical, kind: label, priority: 60, levels: [object, entity], when: {field: entity_type, in: [electrical_equipment, motor, transformer, breaker, switchgear, panel, bus, cable, generator, ups, battery]}, then: {domains: [electrical], cue: "electrical entity type"}}
+      - {id: et_civil, kind: label, priority: 60, levels: [object, entity], when: {field: entity_type, in: [structure, foundation, building, pipe_rack]}, then: {domains: [civil], cue: "civil entity type"}}

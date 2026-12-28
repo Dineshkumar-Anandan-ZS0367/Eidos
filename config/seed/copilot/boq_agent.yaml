@@ -1,0 +1,857 @@
+# BOQ Copilot - row-level BOQ agent (docs/Accuracy-Enrich/Electrical/electrical-agent.md).
+# GENERATED from the code defaults (eidos.copilot.boq_agent.config.SEED_RULESETS, eidos.copilot.boq_agent.prompts);
+# tests/copilot_boq_agent checks that this file and the code agree. Change a value here and in the code together, or
+# change it in the DB as a new ruleset version (the agent reads the active version; the code is the fallback).
+#
+# copilot_boq_agent                  fields and their header patterns, field dependencies, hierarchy flags, query
+#                                    counts, per-row budgets, retrieval, coverage, critic (verifier_llm), absence probe
+# copilot_boq_queries_electrical     query categories Q1..Q10 (fields served, workers, templates), worker channels,
+#                                    electrical section profiles, size / rating spec-token patterns
+# copilot_boq_validation_electrical  deterministic checks (units, words, amounts, contingency, identity, commercial)
+# copilot_commercial_sources         approved commercial source documents (rates / amounts only come from these)
+rulesets:
+- ruleset_key: copilot_boq_agent
+  version: 1
+  description: Row-level BOQ agent - budgets, loops, fields, critic, retrieval
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      fields:
+      - field: qty
+        role: quantity
+        kind: quantity
+        header:
+        - \bqty\b
+        - quantity
+      - field: scope_of_supply
+        role: attribute
+        attribute: scope_of_supply
+        kind: text
+        header:
+        - scope\s*of\s*supply
+        - \bscope\b
+      - field: unit_rate_words
+        role: rate
+        kind: commercial
+        header:
+        - in\s*words
+      - field: unit_rate
+        role: rate
+        kind: commercial
+        header:
+        - unit\s*rate
+        - \brate\b
+        - unit\s*price
+      - field: total_amount
+        role: amount
+        kind: commercial
+        header:
+        - total\s*amount
+        - \bamount\b
+      - field: contingency
+        role: contingency
+        kind: commercial
+        header:
+        - contingency
+      - field: remarks
+        role: remarks
+        kind: text
+        header:
+        - remark
+      dependencies:
+        total_amount:
+        - qty
+        - unit_rate
+        unit_rate_words:
+        - unit_rate
+        contingency:
+        - total_amount
+      hierarchy:
+        section_label_scope: first_group
+        unitless_context_headings: true
+        include_unitless_items: true
+      queries:
+        min: 5
+        max: 10
+        refine_with_model: true
+        max_model_queries: 2
+        max_text_chars: 240
+      budgets:
+        max_queries_per_row: 14
+        max_retrieval_rounds: 2
+        max_recompute_per_field: 2
+        max_llm_calls_per_row: 16
+        max_vlm_calls_per_row: 2
+        max_seconds_per_row: 420
+        max_tokens_per_row: 160000
+      retrieval:
+        per_query_top_k: 8
+        max_evidence: 48
+        concurrency: 4
+        overrides:
+          doc_number:
+            max_candidates: 3
+        dependency_documents: 2
+      coverage:
+        required:
+          qty:
+          - table_row
+          - table
+          - text
+          - drawing_view
+          - page_image
+          scope_of_supply:
+          - text
+          - table_row
+          - table
+          remarks:
+          - text
+          - table_row
+          - table
+          unit_rate:
+          - commercial
+          unit_rate_words:
+          - commercial
+          total_amount:
+          - commercial
+          contingency:
+          - commercial
+        min_identity_items: 1
+      answer:
+        max_evidence_for_text_fields: 10
+        max_evidence_chars: 700
+        investigate: true
+      critic:
+        enabled: true
+        provider_role: verifier
+        fallback_provider: default_llm
+        max_items: 8
+        max_item_chars: 600
+        fields:
+        - qty
+        - scope_of_supply
+        - remarks
+        - unit_rate
+        - total_amount
+        - contingency
+      absence_probe:
+        enabled: true
+        keep_spec_tokens: true
+        parent_terms_when_empty: true
+        max_spec_tokens: 3
+      persist:
+        store_trace_chars: 20000
+      checkpoint:
+        enabled: true
+- ruleset_key: copilot_boq_queries_electrical
+  version: 1
+  description: Row-level BOQ agent - electrical query categories Q1..Q10, section profiles, spec tokens
+  rules:
+  - id: defaults
+    then:
+      categories:
+      - category: Q1
+        name: identity
+        fields:
+        - '*'
+        workers:
+        - exact
+        - semantic
+        text: '{label} {item} {spec} {identifiers}'
+        evidence_types:
+        - equipment list
+        - schedule
+        - specification
+      - category: Q2
+        name: technical_attributes
+        fields:
+        - qty
+        - scope_of_supply
+        - remarks
+        workers:
+        - semantic
+        - table
+        text: '{item} {spec} {section_terms} specification rating'
+        evidence_types:
+        - data sheet
+        - specification
+      - category: Q3
+        name: schedule_quantity
+        fields:
+        - qty
+        workers:
+        - table
+        - semantic
+        text: '{item} {spec} {evidence_types} quantity'
+        evidence_types:
+        - schedule
+        - bill of materials
+      - category: Q4
+        name: scope_of_supply
+        fields:
+        - scope_of_supply
+        - remarks
+        workers:
+        - semantic
+        text: '{item} scope of supply including accessories hardware exclusions'
+        evidence_types:
+        - scope of work
+        - specification
+      - category: Q5
+        name: drawing_visual
+        fields:
+        - qty
+        - scope_of_supply
+        workers:
+        - visual
+        text: '{item} {spec} {drawing_terms}'
+        evidence_types:
+        - drawing
+        - layout
+        - schematic
+      - category: Q6
+        name: parent_requirements
+        fields:
+        - qty
+        - scope_of_supply
+        - remarks
+        workers:
+        - parent
+        text: '{parent} {section}'
+        evidence_types:
+        - scope of work
+        - general specification
+      - category: Q7
+        name: cross_reference
+        fields:
+        - '*'
+        workers:
+        - tag_ref
+        text: '{identifiers} {label} {item} {spec} drawing schedule reference'
+        evidence_types:
+        - drawing reference
+        - schedule reference
+      - category: Q8
+        name: commercial_pricing
+        fields:
+        - unit_rate
+        - unit_rate_words
+        - total_amount
+        workers:
+        - commercial
+        text: '{item} {spec} unit rate price amount'
+        evidence_types:
+        - price schedule
+      - category: Q9
+        name: contingency_notes
+        fields:
+        - contingency
+        workers:
+        - commercial
+        text: '{item} contingency pricing basis commercial notes'
+        evidence_types:
+        - commercial notes
+      - category: Q10
+        name: remarks_unresolved
+        fields:
+        - remarks
+        workers:
+        - semantic
+        text: '{item} {spec} note exclusion clarification'
+        evidence_types:
+        - notes
+        - clarifications
+      fallback_templates:
+      - category: Q1
+        name: identity_with_section
+        workers:
+        - semantic
+        text: '{item} {section}'
+        fields:
+        - '*'
+      - category: Q2
+        name: attributes_with_parent
+        workers:
+        - semantic
+        text: '{parent} {spec}'
+        fields:
+        - qty
+        - scope_of_supply
+        - remarks
+      - category: Q3
+        name: quantity_schedule_section
+        workers:
+        - table
+        text: '{section} {evidence_types}'
+        fields:
+        - qty
+      workers:
+        exact:
+          retrieval:
+          - identifier
+          - lexical
+          evidence: exact text and identifiers
+        semantic:
+          retrieval:
+          - lexical
+          - text
+          evidence: semantic text
+        table:
+          retrieval:
+          - lexical
+          - text
+          - table
+          prefer:
+          - table_row
+          - table
+          evidence: tables and schedules
+        visual:
+          retrieval:
+          - visual
+          evidence: drawings and page images
+        tag_ref:
+          retrieval:
+          - identifier
+          - lexical
+          - text
+          - graph
+          evidence: tags and drawing references
+        parent:
+          retrieval:
+          - lexical
+          - text
+          scope: parent
+          evidence: parent section requirements
+        commercial:
+          retrieval:
+          - lexical
+          - text
+          - table
+          commercial_only: true
+          evidence: approved commercial sources
+      sections:
+      - section: lcs
+        match:
+        - local\s+control\s+station
+        - \bLCS\b
+        - push\s*button
+        - \bESS\b
+        - emergency\s+(shut\s*-?\s*down|stop)
+        - \bLCP\b
+        terms: local control station push button
+        evidence_types: motor list LCS schedule
+        drawing_terms: LCS installation detail motor control schematic
+      - section: earthing
+        match:
+        - earth
+        - lightning
+        - \bGI\s+strip
+        - air\s+terminal
+        - test\s+link
+        terms: earthing earth pit electrode
+        evidence_types: earthing layout earthing schedule
+        drawing_terms: earthing layout earth pit detail
+      - section: cable_gland
+        match:
+        - \bgland
+        terms: cable gland compression
+        evidence_types: cable schedule gland schedule
+        drawing_terms: cable gland termination detail
+      - section: cable_lug
+        match:
+        - \blugs?\b
+        terms: cable lug crimping
+        evidence_types: cable schedule termination schedule
+        drawing_terms: cable termination detail
+      - section: cable_termination
+        match:
+        - terminat
+        - jointing\s+kit
+        - \bjoint
+        terms: cable termination kit
+        evidence_types: cable schedule
+        drawing_terms: termination detail
+      - section: trefoil
+        match:
+        - trefoil
+        terms: trefoil clamp single core cable
+        evidence_types: cable schedule cable tray layout
+        drawing_terms: trefoil clamp detail
+      - section: fire_block
+        match:
+        - fire\s*block
+        - fire\s*stop
+        - \bsealing\b
+        terms: fire block cable trench sealing
+        evidence_types: cable trench layout
+        drawing_terms: cable trench section fire block detail
+      - section: cable_tray
+        match:
+        - \btray
+        - \bladder\b
+        - perforated
+        - \bISMC\b
+        - \briser\b
+        - \breducer\b
+        - \bbend\b
+        - coupler
+        - \btee\b
+        - \bcross\b
+        terms: cable tray ladder perforated
+        evidence_types: cable tray layout tray schedule
+        drawing_terms: cable tray layout tray support detail
+      - section: power_cable
+        match:
+        - \bXLPE\b
+        - A2XFY|A2XWY|2XFY|2XWY|2WFY
+        - power\s+cable
+        weak:
+        - \bcables?\b
+        - sq\.?\s*mm
+        terms: XLPE armoured cable
+        evidence_types: cable schedule single line diagram
+        drawing_terms: cable layout single line diagram
+      - section: street_lighting
+        match:
+        - street\s+light
+        - \bpole
+        terms: street light pole
+        evidence_types: street lighting layout
+        drawing_terms: street lighting layout pole detail
+      - section: lighting_fixture
+        match:
+        - \bLED\b
+        - \blumin
+        - lighting\s+fixture
+        - lantern
+        - well\s*glass
+        - flood\s*light
+        - tube\s+light
+        terms: lighting fixture luminaire
+        evidence_types: lighting layout fixture schedule
+        drawing_terms: lighting layout fixture mounting detail
+      - section: socket_switch
+        match:
+        - socket
+        - \bswitch
+        - isolator
+        - hand\s*lamp
+        terms: socket outlet switch
+        evidence_types: lighting layout socket schedule
+        drawing_terms: lighting layout socket detail
+      - section: junction_box
+        match:
+        - junction\s+box
+        - \bJB\b
+        - juction
+        terms: lighting junction box
+        evidence_types: lighting layout junction box schedule
+        drawing_terms: junction box mounting detail
+      - section: distribution_board
+        match:
+        - distribution\s+board
+        - \bLDB\b
+        - \bPDB\b
+        - \bELDB\b
+        terms: lighting distribution board
+        evidence_types: single line diagram load schedule
+        drawing_terms: distribution board single line diagram
+      - section: safety_statutory
+        match:
+        - extinguisher
+        - caution\s+board
+        - gloves
+        - rubber\s+mat
+        - first\s+aid
+        - shock\s+treatment
+        - sand\s+bucket
+        - emergency\s+light(?!ing\s+distribution)
+        - single\s+line\s+diagram\s+board
+        terms: safety equipment substation
+        evidence_types: substation equipment list
+        drawing_terms: substation layout
+      - section: tools_misc
+        match:
+        - megger
+        - multimeter
+        - tong\s+tester
+        - discharge\s+rod
+        - hammer
+        - allen\s+key
+        - tool\s+kit
+        - eye\s+shield
+        - apron
+        terms: substation accessories tools
+        evidence_types: substation equipment list
+        drawing_terms: substation layout
+      default_section:
+        section: general
+        terms: ''
+        evidence_types: schedule bill of materials
+        drawing_terms: layout drawing
+      spec_token_patterns:
+      - \d+(?:\.\d+)?\s*C\s*X\s*\d+(?:\.\d+)?\s*(?:SQ\.?\s*MM|MM2|SQMM)?
+      - \d+(?:\.\d+)?\s*KV\b
+      - \b\d{3,5}\s*(?:V|VOLTS?)\b
+      - \bM\d{2}\s*X\s*\d(?:\.\d+)?\b
+      - \b(?:A2XFY|A2XWY|2XFY|2XWY|2WFY|A2XY|2XY|YWY)\b
+      - \b\d+\s*\(W\)\s*X\s*\d+\s*\(H\)
+      - \b\d+\s*X\s*\d+(?:\s*X\s*\d+)?\s*MM\b
+      - \bISMC\s*\d+\b
+      - \bIP\s?\d{2}\b
+      - \bEX\s*\(?\s*(?:D|E|NR|N|IA|IB)\s*\)
+      - \b\d+(?:\.\d+)?\s*A\b(?!\s*\()
+      - \bTYPE\s*-?\s*[A-Z]\d\b
+      - \b\d+(?:\.\d+)?\s*KGS?\b
+      - \b\d+\s*MM\b
+      max_spec_tokens: 4
+      label_max_chars: 30
+      parent_words_when_item_below: 3
+      parent_heading_max_words: 6
+      unit_words:
+      - SQ
+      - MM
+      - SQMM
+      - KV
+      - V
+      - VOLT
+      - VOLTS
+      - MTR
+      - MTRS
+      - NOS
+      - 'NO'
+      - KG
+      - MT
+      - THK
+      - W
+      - H
+      - L
+      - DIA
+      - SUITABLE
+      - TYPE
+      - FOLLOWING
+      - CONFORMING
+      - IS
+- ruleset_key: copilot_boq_validation_electrical
+  version: 1
+  description: Row-level BOQ agent - electrical deterministic field validation
+  rules:
+  - id: defaults
+    then:
+      count_dimensions:
+      - count
+      ambiguous_units:
+        weight:
+        - kg
+        - t
+      words:
+        currency: Rupees
+        subunit: Paise
+        suffix: Only
+        tolerance: 0.005
+      amount:
+        abs_tolerance: 0.5
+        rel_tolerance: 0.0005
+        decimals: 2
+      contingency:
+        bases:
+        - percent
+        - fixed
+        - other
+      identity:
+        require_spec_tokens: true
+        min_subject_hits: 1
+        voltage_check: true
+      commercial:
+        require_commercial_source: true
+      text_fields:
+        max_chars: 600
+- ruleset_key: copilot_commercial_sources
+  version: 1
+  description: Approved commercial sources (prices are taken only from these documents)
+  rules:
+  - id: defaults
+    then:
+      metadata_key: commercial_source
+      version_ids: []
+prompts:
+- prompt_key: copilot_boq_query_plan
+  version: 1
+  name: BOQ agent - query plan refinement
+  purpose: Rewrite / add retrieval queries for one BOQ row; never values
+  stage: copilot
+  status: active
+  input_variables:
+  - row
+  - queries
+  - max_additions
+  system_prompt: |-
+    You improve the retrieval queries that will search an engineering tender pack (specifications, data sheets, drawings, schedules) for ONE row of an Electrical bill of quantities.
+    Rules:
+    - Keep every size / rating / type token of the row (e.g. 1C X 630 SQ.MM, 33 KV, M25X1.5, A2XFY, IP65) in any query you rewrite: they distinguish this row from similar rows.
+    - Each query must keep its category's purpose (identity, technical attributes, schedule / quantity, scope of supply, drawings, parent requirements, cross references, pricing, contingency, remarks).
+    - Do not paraphrase two queries into the same question. Short keyword queries work best (<= 20 words).
+    - The parent description is context: use it only in the parent-requirements category.
+    - Never state or guess a quantity, a price or any value.
+    Answer JSON: rewrites (category + better text, only where you improve it) and at most {max_additions} additions (a category of the plan + text + reason).
+  user_prompt_template: |-
+    BOQ row:
+    {row}
+
+    Current queries:
+    {queries}
+  output_schema:
+    type: object
+    properties:
+      rewrites:
+        type: array
+        maxItems: 10
+        items:
+          type: object
+          properties:
+            category:
+              type: string
+            text:
+              type: string
+          required:
+          - category
+          - text
+      additions:
+        type: array
+        maxItems: 2
+        items:
+          type: object
+          properties:
+            category:
+              type: string
+            text:
+              type: string
+            reason:
+              type: string
+          required:
+          - category
+          - text
+          - reason
+    required:
+    - rewrites
+    - additions
+- prompt_key: copilot_boq_text_fields
+  version: 1
+  name: BOQ agent - scope of supply and remarks
+  purpose: Extract scope of supply (inclusions / exclusions) and remarks of one BOQ row from evidence
+  stage: copilot
+  status: active
+  input_variables:
+  - row
+  - fields
+  - evidence
+  system_prompt: |-
+    You fill text fields of ONE Electrical BOQ row from the evidence items given (each has a handle such as E3). Fields:
+    - scope_of_supply: what the supplier must supply for THIS item: inclusions (accessories, hardware, installation material) and explicit exclusions. Short, factual, from the evidence only.
+    - remarks: notes, qualifications, clarifications or exclusions that apply to THIS item.
+    Rules:
+    - Use only text printed in the evidence; cite every handle you used. No evidence -> NOT_FOUND.
+    - An evidence item about a different item (another size, rating, type or equipment) does not apply.
+    - A requirement stated for the parent section applies only when the evidence says it covers all items of the section (then source_scope=parent); otherwise do not transfer it.
+    - AMBIGUOUS when the evidence may or may not concern this item; CONFLICTING when sources disagree.
+    - Never invent quantities, prices, makes or standards.
+  user_prompt_template: |-
+    BOQ row:
+    {row}
+
+    Fields to fill: {fields}
+
+    Evidence:
+    {evidence}
+  output_schema:
+    type: object
+    properties:
+      fields:
+        type: array
+        items:
+          type: object
+          properties:
+            field:
+              type: string
+            status:
+              type: string
+              enum:
+              - FOUND
+              - NOT_FOUND
+              - AMBIGUOUS
+              - CONFLICTING
+            value:
+              type:
+              - string
+              - 'null'
+            inclusions:
+              type: array
+              items:
+                type: string
+            exclusions:
+              type: array
+              items:
+                type: string
+            evidence:
+              type: array
+              items:
+                type: string
+            source_scope:
+              type: string
+              enum:
+              - item
+              - parent
+              - none
+            reason:
+              type: string
+          required:
+          - field
+          - status
+          - value
+          - evidence
+          - source_scope
+          - reason
+    required:
+    - fields
+- prompt_key: copilot_boq_commercial_fields
+  version: 1
+  name: BOQ agent - commercial fields
+  purpose: Read unit rate / amount / contingency of one BOQ row from approved commercial sources only
+  stage: copilot
+  status: active
+  input_variables:
+  - row
+  - fields
+  - evidence
+  system_prompt: |-
+    You read commercial values of ONE BOQ row from APPROVED COMMERCIAL SOURCES (price schedules, priced BOQs, commercial offers). Fields: unit_rate (number, INR per unit), unit_rate_words (as printed), total_amount (number), contingency (percentage or fixed amount; give basis: percent | fixed | other).
+    Rules:
+    - Only values printed in the evidence for THIS item (same description, size, rating). Quote the text.
+    - Never derive a price from technical specifications, never estimate, never average.
+    - No such value printed -> NOT_FOUND. Two different printed values -> CONFLICTING.
+  user_prompt_template: |-
+    BOQ row:
+    {row}
+
+    Fields: {fields}
+
+    Evidence:
+    {evidence}
+  output_schema:
+    type: object
+    properties:
+      fields:
+        type: array
+        items:
+          type: object
+          properties:
+            field:
+              type: string
+              enum:
+              - unit_rate
+              - unit_rate_words
+              - total_amount
+              - contingency
+            status:
+              type: string
+              enum:
+              - FOUND
+              - NOT_FOUND
+              - AMBIGUOUS
+              - CONFLICTING
+            value:
+              type:
+              - string
+              - number
+              - 'null'
+            basis:
+              type:
+              - string
+              - 'null'
+            evidence:
+              type: array
+              items:
+                type: string
+            quote:
+              type:
+              - string
+              - 'null'
+            reason:
+              type: string
+          required:
+          - field
+          - status
+          - value
+          - evidence
+          - reason
+    required:
+    - fields
+- prompt_key: copilot_boq_critic
+  version: 1
+  name: BOQ agent - evaluator (critic)
+  purpose: Independent check of field values against their cited evidence; accept / retry / recompute / escalate
+  stage: copilot
+  status: active
+  input_variables:
+  - row
+  - fields
+  - evidence
+  - rules
+  system_prompt: |-
+    You are an independent reviewer of values extracted for ONE Electrical BOQ row. You did not produce them; do not trust them. For each field decide:
+    - accept: the cited evidence prints the value (or its calculation inputs) for exactly this item;
+    - retry_retrieval: the evidence is about something else or does not contain the value, and a better search could find it (give recommended_query: short keywords incl. the item's size / rating tokens);
+    - recompute: the evidence supports a different value or unit than the one given;
+    - escalate: an engineer must decide (ambiguous applicability, conflicting sources).
+    Set supported (the evidence prints it) and right_item (the evidence is about this row's item, not a sibling of another size / rating / type, and not only the parent section). Rules: {rules}
+  user_prompt_template: |-
+    BOQ row:
+    {row}
+
+    Field values:
+    {fields}
+
+    Cited evidence:
+    {evidence}
+  output_schema:
+    type: object
+    properties:
+      verdicts:
+        type: array
+        items:
+          type: object
+          properties:
+            field:
+              type: string
+            decision:
+              type: string
+              enum:
+              - accept
+              - retry_retrieval
+              - recompute
+              - escalate
+            failure_type:
+              type: string
+            supported:
+              type: boolean
+            right_item:
+              type: boolean
+            missing_requirement:
+              type:
+              - string
+              - 'null'
+            recommended_query:
+              type:
+              - string
+              - 'null'
+            reason:
+              type: string
+          required:
+          - field
+          - decision
+          - supported
+          - right_item
+          - reason
+    required:
+    - verdicts

@@ -1,0 +1,41 @@
+# Export (eidos export VERSION --out DIR) and graph-UI settings (owned by access / agent D).
+# The processing profile may override any key under settings.export / settings.ui_graph.
+rulesets:
+  - ruleset_key: export_defaults
+    version: 1
+    description: Required-output export - streaming batch size, schema sampling, report thresholds
+    rules:
+      - id: defaults
+        then:
+          schema_version: "eidos-export/1"
+          batch_size: 2000              # rows fetched per server-side cursor round trip
+          schema_sample: 500            # records per JSONL file validated against its JSON Schema while writing
+          include_structural: true      # FK-implied edges from graph_edges_all (CLI --no-include-structural)
+          include_cells: true           # table cells as nodes (can be millions on big packs)
+          low_confidence: 0.5           # objects / edges below this count as low confidence
+          low_coverage: 0.8             # pages whose coverage metric is below this are listed
+          coverage_metric: word_coverage
+          coverage_stage: coverage      # roll-up stage; falls back to every stage when absent
+          max_list: 200                 # cap for page / sample lists inside the JSON reports
+          validate_report_key: "versions/{version_id}/reports/validate.json"
+          histogram_bins: 10
+
+  - ruleset_key: ui_graph_defaults
+    version: 1
+    description: Page overlay (sheet/view tree, callout arrows, residuals), Graph tab and coverage heatmap
+    rules:
+      - id: defaults
+        then:
+          sheet_region_types: [drawing_area, sheet, drawing]
+          view_region_types: [view, detail, inset, key_plan, legend, schedule, notes, panel]
+          residual_object_types: [residual_text, residual]
+          residual_region_types: [residual_ink, residual_text, residual]
+          arrow_edge_types: [REFERENCES_VIEW, SECTION_CUT_IN, CONTINUES_TO, LOCATES]
+          node_search_limit: 40
+          neighbourhood_max_nodes: 80
+          heatmap_max_columns: 200      # pages are binned so the heatmap never has more columns than this
+          heatmap_states: [complete, partial, failed, skipped, missing]
+          low_coverage: 0.8
+          coverage_metric: word_coverage
+          coverage_stage: coverage      # roll-up stage used for the low-coverage list when present
+          review_page_size: 100

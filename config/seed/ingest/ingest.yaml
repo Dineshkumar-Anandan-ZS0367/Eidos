@@ -1,0 +1,171 @@
+# Ingest configuration (register_pages / render / triage stages - src/eidos/ingest).
+# Everything domain-ish lives here; the Python code only implements generic algorithms.
+# Profile "generic" settings render.* and triage.* still win for the thresholds they define
+# (good_text_min_chars, garbled_ratio_max, scan_image_coverage_min, boilerplate_min_page_share);
+# keys below that are also present in profile.triage are overridden by the profile.
+
+taxonomies:
+  page_family:
+    - {key: toc, label: Table of contents, description: "Printed table of contents / document index page of the pack"}
+    - {key: drawing, label: Drawing sheet, description: "Engineering drawing (P&ID, GA, layout, detail...) - large sheet with vector graphics and a title block"}
+    - {key: datasheet, label: Data sheet, description: "Equipment / instrument data sheet: form grid with label-value cells"}
+    - {key: text, label: Text page, description: "Digital text page (specification, scope of work, letter...)"}
+    - {key: scan_text, label: Scanned page, description: "Scanned page (one image covers most of the page), possibly with an existing OCR text layer"}
+    - {key: table, label: Table page, description: "Page dominated by a ruled table (lists, schedules)"}
+    - {key: cover, label: Cover page, description: "Cover / title page: few lines of large text"}
+    - {key: blank, label: Blank page, description: "No content apart from repeated boilerplate (stamps, headers)"}
+
+rulesets:
+  # ------------------------------------------------------------------------------------------------------
+  # Page-number stamps. Every rule must be a single regex condition on field "text" with named groups
+  # n (page number) and total. All matches on a page become candidates; the stamp family whose total is
+  # shared by the most pages (>= stamp_min_page_share of the stamped pages) is taken as the pack stamp.
+  - ruleset_key: page_stamp
+    version: 1
+    description: Pack page-number stamps ("Page 1001 of 10705") -> pack_page_number
+    rules:
+      - id: page_x_of_n
+        when: {field: text, regex: '\bpage\s*[:#]?\s*(?P<n>\d{1,6})\s*(?:of|/)\s*(?P<total>\d{1,6})\b', flags: i}
+        then: {n: "{n}", total: "{total}", kind: page_x_of_n}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Printed page labels: the DOCUMENT's own page / sheet counter ("Page 3 of 12", "Sheet 2 of 5", "Sheet 4"),
+  # kept in pages.printed_label - separate from the physical page index (page_number) and from the pack stamp
+  # (pack_page_number). Single regex condition on field "text" with named groups n (+ optional total); then:
+  #   kind  -> page | sheet ; label -> format of the stored label ({n}, {total}).
+  # Candidates are tried in priority order; a candidate equal to the chosen pack stamp (same n and the pack
+  # total) is never used as the label. triage.printed_label records the rule (method) and the raw text.
+  - ruleset_key: printed_label
+    version: 1
+    description: Document page / sheet labels ("Page 3 of 12", "Sheet 2 of 5") -> pages.printed_label
+    rules:
+      - id: page_x_of_n
+        priority: 10
+        when: {field: text, regex: '\bpage\s*[:#]?\s*(?P<n>\d{1,5})\s*(?:of|/)\s*(?P<total>\d{1,5})\b', flags: i}
+        then: {kind: page, label: "Page {n} of {total}"}
+      - id: sheet_x_of_n
+        priority: 20
+        when: {field: text, regex: '\bsh(?:ee)?t\.?\s*(?:no\.?)?\s*[:#]?\s*(?P<n>\d{1,4})\s*(?:of|/)\s*(?P<total>\d{1,4})\b', flags: i}
+        then: {kind: sheet, label: "Sheet {n} of {total}"}
+      - id: sheet_n
+        priority: 30
+        when: {field: text, regex: '\bsheet\s*(?:no\.?)?\s*[:#]?\s*(?P<n>\d{1,4})\b(?!\s*(?:of|/))', flags: i}
+        then: {kind: sheet, label: "Sheet {n}"}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Paper size by displayed sides in points (long_pt / short_pt), ~3% tolerance. First match wins.
+  - ruleset_key: size_class
+    version: 1
+    description: Paper size class from page long/short side in points
+    rules:
+      - {id: a4, priority: 10, when: {all: [{field: long_pt, gte: 817}, {field: long_pt, lte: 867}, {field: short_pt, gte: 577}, {field: short_pt, lte: 613}]}, then: {size_class: A4}, stop: true}
+      - {id: letter, priority: 11, when: {all: [{field: long_pt, gte: 768}, {field: long_pt, lte: 816}, {field: short_pt, gte: 594}, {field: short_pt, lte: 630}]}, then: {size_class: letter}, stop: true}
+      - {id: a3, priority: 12, when: {all: [{field: long_pt, gte: 1155}, {field: long_pt, lte: 1227}, {field: short_pt, gte: 816}, {field: short_pt, lte: 868}]}, then: {size_class: A3}, stop: true}
+      - {id: a2, priority: 13, when: {all: [{field: long_pt, gte: 1634}, {field: long_pt, lte: 1734}, {field: short_pt, gte: 1155}, {field: short_pt, lte: 1227}]}, then: {size_class: A2}, stop: true}
+      - {id: a1, priority: 14, when: {all: [{field: long_pt, gte: 2312}, {field: long_pt, lte: 2456}, {field: short_pt, gte: 1634}, {field: short_pt, lte: 1734}]}, then: {size_class: A1}, stop: true}
+      - {id: a0, priority: 15, when: {all: [{field: long_pt, gte: 3269}, {field: long_pt, lte: 3471}, {field: short_pt, gte: 2312}, {field: short_pt, lte: 2456}]}, then: {size_class: A0}, stop: true}
+      - {id: oversize, priority: 20, when: {any: [{field: long_pt, gt: 3471}, {field: short_pt, gt: 2456}]}, then: {size_class: oversize}, stop: true}
+      - {id: other, priority: 100, when: null, then: {size_class: other}}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Tunables of the generic triage algorithms. All matching rules are merged in priority order
+  # (data: {profile_key}). profile.triage.<key> overrides a value here.
+  - ruleset_key: triage_params
+    version: 1
+    description: Parameters of the ingest triage algorithms (text quality, vectors, boilerplate, chunking)
+    rules:
+      - id: defaults
+        priority: 1
+        when: null
+        then:
+          good_text_min_chars: 80
+          garbled_ratio_max: 0.35
+          scan_image_coverage_min: 0.8
+          boilerplate_min_page_share: 0.3
+          boilerplate_window_pages: 50      # sliding window (pages) for repeated-line detection
+          boilerplate_min_pages: 3          # a line must repeat on at least this many pages
+          boilerplate_min_line_chars: 3
+          stamp_min_page_share: 0.5         # share of stamped pages that must agree on the pack total
+          top_text_fraction: 0.3            # "top_text" = lines whose top is in the upper 30% of the page
+          first_lines: 12                   # "first_lines" = first N lines in reading order
+          head_chars: 3000                  # "text_head" = first N chars of the reading-order text
+          token_alnum_min: 0.6              # min share of letters/digits for a token to look like a word/id
+          neutral_symbol_max_len: 2         # short symbol tokens ("-", "&", "/") are neither good nor garbled
+          vector_parse_max_bytes: 1500000   # compressed content (page + forms) above this -> estimate paths
+          line_min_len_pt: 20               # min length of a ruling line for table_line_score
+          line_axis_tol_pt: 1.0
+          table_line_norm: 8                # distinct h & v rulings needed for table_line_score = 1
+          large_text_min_size: 18           # font size counted as "large text" (cover pages)
+          script_keys: [latin, devanagari]  # script_counts keys; every other script counts as "other"
+          chunk_pages: 16                   # pages per worker task
+          inline_max_pages: 8               # below this many pages, no process pool
+
+  # ------------------------------------------------------------------------------------------------------
+  # Page family. Evaluated per page with a flat dict:
+  #   page_number, in_toc_window, size_class, orientation, long_side_pt, short_side_pt,
+  #   text_chars, content_chars (excl. boilerplate), word_count, line_count, has_text_layer, text_quality,
+  #   garbled_ratio, text_layer, image_count, max_image_coverage, total_image_coverage, scan_like,
+  #   vector_paths, table_line_score, max_font_size, large_text_lines,
+  #   top_text, first_lines (joined with " | "), text_head
+  # First match (priority asc) wins; output {page_family, confidence}.
+  - ruleset_key: page_triage
+    version: 1
+    description: Cheap rule-based page family from triage metrics
+    rules:
+      - id: blank
+        priority: 10
+        when: {all: [{field: content_chars, lte: 10}, {field: image_count, eq: 0}, {field: vector_paths, lte: 20}]}
+        then: {page_family: blank, confidence: 0.9}
+        stop: true
+      - id: toc_heading
+        priority: 20
+        when:
+          all:
+            - {field: in_toc_window, eq: true}
+            - any:
+                - {field: top_text, regex: 'table\s+of\s+contents|index\s+of\s+documents', flags: i}
+                - {field: first_lines, regex: '(?:^|\|)\s*(?:contents|index)\s*(?:\||$)', flags: i}
+        then: {page_family: toc, confidence: 0.85}
+        stop: true
+      - id: scanned
+        priority: 30
+        when: {field: scan_like, eq: true}
+        then: {page_family: scan_text, confidence: 0.8}
+        stop: true
+      - id: datasheet
+        priority: 40
+        when:
+          all:
+            - {field: text_head, regex: 'data\s*-?\s*sheet', flags: i}
+            - {field: table_line_score, gte: 0.4}
+        then: {page_family: datasheet, confidence: 0.75}
+        stop: true
+      - id: drawing_large_sheet
+        priority: 50
+        when: {all: [{field: long_side_pt, gte: 1100}, {field: vector_paths, gte: 150}]}
+        then: {page_family: drawing, confidence: 0.8}
+        stop: true
+      - id: drawing_vector_heavy
+        priority: 51
+        when: {all: [{field: vector_paths, gte: 1500}, {field: word_count, lte: 800}]}
+        then: {page_family: drawing, confidence: 0.6}
+        stop: true
+      - id: ruled_table
+        priority: 60
+        when: {field: table_line_score, gte: 0.6}
+        then: {page_family: table, confidence: 0.6}
+        stop: true
+      - id: cover
+        priority: 70
+        when: {all: [{field: line_count, lte: 20}, {field: max_font_size, gte: 20}, {field: content_chars, lte: 600}]}
+        then: {page_family: cover, confidence: 0.55}
+        stop: true
+      - id: text
+        priority: 80
+        when: {field: content_chars, gt: 0}
+        then: {page_family: text, confidence: 0.6}
+        stop: true
+      - id: fallback
+        priority: 100
+        when: null
+        then: {page_family: text, confidence: 0.3}

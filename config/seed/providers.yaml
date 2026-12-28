@@ -1,0 +1,121 @@
+# Model / service providers. Secrets: put only a secret_ref here; value comes from env EIDOS_SECRET_<REF> or from a
+# key saved (encrypted) in Admin. Effective values: Admin > .env (EIDOS_LLM_* / EIDOS_VLM_* / EIDOS_VERIFIER_* /
+# EIDOS_DOCLING_*) > this file - see eidos.providers.resolve.
+providers:
+  - provider_key: default_vlm
+    kind: vlm
+    adapter: openai_compatible
+    base_url: https://demo.intics.ai/deepseek-ocr-2/v1
+    model_name: Qwen3.5-9B
+    secret_ref: null            # endpoint currently needs no key; set e.g. INTICS_VLM_KEY if that changes
+    supports_vision: true
+    supports_json_schema: true
+    timeout_s: 180
+    max_concurrency: 4
+    retry_policy: {max_attempts: 3, backoff_s: 2.0, backoff_max_s: 30, retry_on_status: [429, 500, 502, 503, 504]}
+    params:
+      temperature: 0
+      max_tokens: 4096
+      extra_body:
+        chat_template_kwargs: {enable_thinking: false}   # vLLM/Qwen: return answer only, no reasoning text
+
+  - provider_key: default_llm
+    kind: llm
+    adapter: openai_compatible
+    base_url: https://demo.intics.ai/deepseek-ocr-2/v1
+    model_name: Qwen3.5-9B
+    secret_ref: null
+    supports_vision: false
+    supports_json_schema: true
+    timeout_s: 120
+    max_concurrency: 4
+    retry_policy: {max_attempts: 3, backoff_s: 2.0, backoff_max_s: 30, retry_on_status: [429, 500, 502, 503, 504]}
+    params:
+      temperature: 0
+      max_tokens: 2048
+      extra_body:
+        chat_template_kwargs: {enable_thinking: false}
+
+  # Cross-model confirmation (Admin role "verifier"): a second model checks chat answers against their sources
+  # and VLM diagram extractions against the same crop. Same endpoint values as default_llm, inactive and without
+  # a key until it is enabled in Admin (or EIDOS_VERIFIER_* in .env) and the toggles in Admin > Processing are on.
+  # Diagram confirmation sends the crop, so it needs supports_vision: true.
+  - provider_key: verifier_llm
+    kind: llm
+    adapter: openai_compatible
+    base_url: https://demo.intics.ai/deepseek-ocr-2/v1
+    model_name: Qwen3.5-9B
+    secret_ref: null
+    supports_vision: false
+    supports_json_schema: true
+    timeout_s: 120
+    max_concurrency: 4
+    active: false
+    retry_policy: {max_attempts: 3, backoff_s: 2.0, backoff_max_s: 30, retry_on_status: [429, 500, 502, 503, 504]}
+    params:
+      temperature: 0
+      max_tokens: 2048
+      extra_body:
+        chat_template_kwargs: {enable_thinking: false}
+
+  - provider_key: docling
+    kind: docling
+    adapter: docling_serve
+    base_url: http://localhost:5001
+    timeout_s: 1800
+    max_concurrency: 2
+    retry_policy: {max_attempts: 2, backoff_s: 5.0}
+    params:
+      do_ocr: false            # pages with a usable text layer; scan pages override per request
+      table_mode: accurate
+      image_export_mode: placeholder
+
+  - provider_key: default_embedding
+    kind: embedding
+    adapter: fastembed
+    model_name: BAAI/bge-small-en-v1.5
+    params: {dim: 384, distance: Cosine, batch_size: 64}
+
+  # Evidence RAG - Admin role "Visual embedding (ColQwen)": late-interaction page / drawing-view embeddings for the
+  # `visual_index` background stage. vLLM pooling endpoint: POST {base_url}{params.pooling_path}; text uses
+  # {"input"}, images the chat form {"messages": [image_url]}; never send `dimensions`. Inactive until enabled in
+  # Admin (page images are then sent to this host). Env fallback: EIDOS_COLQWEN_BASE_URL / _MODEL / _API_KEY.
+  - provider_key: colqwen
+    kind: visual_embedding
+    adapter: vllm_pooling
+    base_url: https://compute-xeon.intics.ai/col-qwen35-45b
+    model_name: Col-Qwen3.5-4.5B
+    secret_ref: null            # endpoint currently needs no key
+    supports_vision: true
+    supports_json_schema: false
+    timeout_s: 120
+    max_concurrency: 4
+    active: false
+    retry_policy: {max_attempts: 3, backoff_s: 2.0, backoff_max_s: 30, retry_on_status: [429, 500, 502, 503, 504]}
+    params:
+      dim: 320
+      pooling_path: /pooling
+      query_prefix: ""
+      extra_body: {}
+
+  # Evidence RAG - Admin role "Domain classifier": an optional small model (params.model_size_b <= 9) used only for
+  # units the domain rules leave unresolved / ambiguous. Inactive until enabled in Admin (or EIDOS_CLASSIFIER_*).
+  # model_size_b only describes the model; it is never sent in a request (providers.get_classifier_client).
+  - provider_key: classifier_llm
+    kind: llm
+    adapter: openai_compatible
+    base_url: https://demo.intics.ai/deepseek-ocr-2/v1
+    model_name: Qwen3.5-9B
+    secret_ref: null
+    supports_vision: false
+    supports_json_schema: true
+    timeout_s: 60
+    max_concurrency: 4
+    active: false
+    retry_policy: {max_attempts: 3, backoff_s: 2.0, backoff_max_s: 30, retry_on_status: [429, 500, 502, 503, 504]}
+    params:
+      temperature: 0
+      max_tokens: 512
+      model_size_b: 9
+      extra_body:
+        chat_template_kwargs: {enable_thinking: false}

@@ -1,0 +1,36 @@
+# Evidence RAG retrieval service (eidos.rag.retrieval_service / eidos.rag.fusion). Code defaults in
+# eidos.rag.fusion.DEFAULTS are identical; a profile `rag.retrieval` block or RetrievalService(options={...})
+# overrides any key. Weights are tuned only from evaluation (eidos rag-eval), never by hand per question.
+rulesets:
+  - ruleset_key: rag_retrieval
+    version: 1
+    description: Evidence RAG - channel weights (weighted RRF), channel groups, limits, visual grounding, graph caps
+    rules:
+      - id: defaults
+        then:
+          rrf_k: 60
+          per_signal_limit: 50          # hits per signal before fusion
+          snippet_chars: 500
+          # query_defaults.retrieval.weights + the visual channels
+          weights: {semantic: 1.0, fulltext: 1.0, identifier: 1.5, entity: 1.2, table_row: 1.0, toc_node: 1.0,
+                    reference: 0.5, subquery: 0.6, visual: 1.0, visual_grounded: 0.8}
+          # hybrid() channel -> signals it runs
+          channels:
+            lexical: [fulltext, table_row]
+            text: [semantic]
+            identifier: [identifier, entity, toc_node]
+            visual: [visual, visual_grounded]
+          parallel: true                # run lexical / text / identifier channels in threads
+          visual_grounding:
+            top_units: 5                # visual page / view hits that are linked back to text
+            per_unit: 2                 # objects per unit, ranked by query-term overlap (>= min_overlap)
+            min_overlap: 1
+            exclude_object_types: [residual_text]
+          domain_boost: 0.15            # soft boost (fused score * (1 + boost)) for a matching domain
+          graph:
+            max_depth: 2                # hard cap 2
+            max_nodes: 60               # traversal node cap (seeds kept)
+            max_results: 25             # linked nodes returned (best path score first)
+          section_pages:
+            max_window: 50              # pages returned by get_section_pages at most
+          page_objects_limit: 40        # objects listed by get_page_or_crop

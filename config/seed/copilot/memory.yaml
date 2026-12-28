@@ -1,0 +1,129 @@
+# BOQ Copilot learning (agent memory, package B of docs/MEMORY_CONTRACTS.md).
+# The Copilot learns ONLY from human decisions: HITL #1 schema approval, alias confirm / edit, and HITL #2
+# correction / viewer edit / reject. A note says HOW to find or read things - never a value: every text taken from a
+# requirement or an engineer comment is scrubbed (quantities, bare numbers in comments and the AI / corrected values
+# are replaced by `value_placeholder`) and eidos.memory.service refuses number + unit patterns anyway.
+# eidos.copilot.learning holds identical code defaults (DEFAULT_RULES); tests/memory_copilot checks they agree.
+# Nothing here branches on a discipline, client or document.
+#
+# Rules with then.kind:
+#   settings - merged over the code defaults (templates, scopes, topics, limits, prompt header)
+#   reason   - deterministic correction-reason rules, evaluated in priority order; the first match wins
+#              (no match -> correction.default_reason). Tests:
+#                no_ai_value   the answer had no value and the engineer supplied one (correct only)
+#                ratio         ai / corrected within `tolerance` (relative) of one of `ratios`
+#                power_of_ten  ai / corrected within `tolerance` of 10^n, min_exponent <= |n| <= max_exponent;
+#                              with unit_changed: true also when the engineer changed the unit
+#                keywords      a keyword / phrase (case-insensitive, whole words) in the engineer's comment
+rulesets:
+  - ruleset_key: copilot_memory_learning
+    version: 1
+    description: BOQ Copilot learning - note templates per decision type and deterministic correction-reason rules
+    rules:
+      - id: settings
+        priority: 0
+        then:
+          kind: settings
+          value_placeholder: '[value]'
+          max_list_items: 12          # columns / aliases / evidence listed per note (the rest: "+N more")
+          text_chars: 120             # one description / label fragment
+          comment_chars: 200          # the engineer's comment (after scrubbing)
+          reading:                    # what the planner / adjudication / investigation prompts get
+            kinds: [template, pack, global]
+            max_chars: 6000
+            header: 'Memory from earlier engineer reviews - how to find and read things in these workbooks and
+              documents. It is NOT evidence: never cite it and never take a value from it; every value must come from
+              the evidence.'
+          schema:
+            topic: 'sheet_{slug}'
+            source_kind: hitl_schema
+            skip_table_types: [ignore]
+            supersede: true           # a re-approved sheet disables its earlier schema note (same scope + topic)
+            table_type_labels: {location_matrix: location matrix, hierarchical: hierarchical, multi_area: multi-area,
+              attribute_rich: attribute-rich, weight_breakup: weight breakup, comparison: comparison, notes: notes,
+              ignore: ignored, other: other}
+            column_groups:            # first matching group wins; a column matches by role or dimension_kind
+            - {label: description, roles: [description]}
+            - {label: item number, roles: [serial]}
+            - {label: unit, roles: [unit]}
+            - {label: location, dimension_kinds: [location]}
+            - {label: area, dimension_kinds: [area]}
+            - {label: tank, dimension_kinds: [tank]}
+            - {label: revision, dimension_kinds: [revision], roles: [revision_quantity]}
+            - {label: quantity, roles: [quantity]}
+            - {label: attribute, roles: [attribute]}
+            - {label: remarks (constraints), roles: [remarks]}
+            - {label: 'total (formula, never filled)', roles: [total]}
+          alias:
+            topic: aliases
+            source_kind: hitl_alias
+            dimension_kinds: [location, area, tank]   # edited dimension labels of these kinds become alias notes
+          correction:
+            topic: 'correction_{reason}'
+            source_kind: hitl_correction
+            actions: [correct, reject]
+            scopes: [template, pack]
+            evidence_roles: [support, calc_input, conflict]
+            max_evidence: 3
+            default_reason: other
+          templates:
+            schema_sheet: "Sheet '{sheet}' is a {table_type} table: header rows {header_rows}, data from row
+              {data_start_row}{data_end}. Columns - {columns}.{hierarchy} Fill targets: {targets}."
+            schema_data_end: ' to row {data_end_row}'
+            schema_group: '{label}: {items}'
+            schema_column: '{column} ({name})'
+            schema_hierarchy: ' Item hierarchy by {mode}.'
+            schema_no_targets: none (read only)
+            alias_edit: "Location header '{header}' (sheet '{sheet}', column {column}) is called '{label}' in the
+              drawings."
+            alias_confirm: "Location '{label}' is also called {aliases} in the drawings."
+            correction: '{family}: {reason_text}{evidence_part}{comment_part}'
+            correction_family: "Sheet '{sheet}', item '{description}' [{unit}]{label_part}"
+            correction_label: " at {kind} '{label}'"
+            correction_evidence: ' Evidence that misled: {evidence}.'
+            correction_comment: " Engineer's comment: \"{comment}\""
+            evidence_item: '{doc} p.{page}'
+            reasons:
+              double_count: an earlier answer counted the same item twice (several views, sheets or tables show the
+                same object); de-duplicate by tag / drawing before adding.
+              unit_scale: an earlier answer was off by a unit scale factor; check the unit of the source column or
+                table (for example kg vs MT, mm vs m) and convert before answering.
+              wrong_location: an earlier answer took evidence from another location / area; confirm that the drawing
+                or table belongs to this location before using it.
+              wrong_revision: an earlier answer used a superseded revision; use the latest revision of the drawing or
+                schedule.
+              missing_evidence: an earlier search found no value although the engineer found one; search further
+                schedules, BOMs and drawings before answering not found.
+              other: an earlier answer was corrected by the engineer; re-check the evidence carefully.
+      - id: reason_missing_evidence
+        priority: 10
+        then: {kind: reason, reason: missing_evidence, test: no_ai_value}
+      - id: reason_double_count
+        priority: 20
+        then: {kind: reason, reason: double_count, test: ratio, ratios: [2.0, 0.5], tolerance: 0.02}
+      - id: reason_unit_scale
+        priority: 30
+        then: {kind: reason, reason: unit_scale, test: power_of_ten, min_exponent: 1, max_exponent: 6, tolerance: 0.02,
+          unit_changed: true}
+      - id: reason_wrong_location
+        priority: 40
+        then:
+          kind: reason
+          reason: wrong_location
+          test: keywords
+          keywords: [location, wrong area, other area, another area, different area, wrong building, other building,
+            wrong place, elsewhere, belongs to]
+      - id: reason_wrong_revision
+        priority: 50
+        then:
+          kind: reason
+          reason: wrong_revision
+          test: keywords
+          keywords: [revision, rev, superseded, outdated, old drawing, older drawing, latest drawing, previous issue]
+      - id: reason_double_count_comment
+        priority: 60
+        then: {kind: reason, reason: double_count, test: keywords, keywords: [double, doubled, twice, duplicate,
+            duplicated, counted again, double counted]}
+      - id: reason_unit_scale_comment
+        priority: 70
+        then: {kind: reason, reason: unit_scale, test: keywords, keywords: [wrong unit, unit conversion, scale]}

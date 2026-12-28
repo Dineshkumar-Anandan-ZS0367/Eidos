@@ -1,0 +1,518 @@
+# BOQ Copilot - P&ID take-off (eidos.copilot.pid_takeoff): drawn symbols (figure-8 blinds, spacers) counted
+# from the vector P&IDs, each tied to the line number of the pipe it sits on. Code holds identical defaults
+# (pid_takeoff.DEFAULTS); tests/copilot_pid_takeoff checks that the latest version agrees.
+rulesets:
+- ruleset_key: copilot_pid_takeoff
+  version: 1
+  description: BOQ Copilot P&ID take-off - drawn symbols (figure-8 blinds, spacers) read from the vector drawing
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      intents:
+      - count
+      own_gap: 30.0
+      char_gap: 18.0
+      max_hops: 6
+      wrap_gap: 6.0
+      chain_gap: 30.0
+      glyph_max: 9.6
+      min_chain: 12.0
+      min_piece: 2.0
+      own_reach: 2.5
+      label_perp: 16.0
+      review_hops: 2
+      spacer_stem:
+      - 2.0
+      - 12.0
+      text_height:
+      - 6.0
+      - 9.6
+      item_symbols:
+      - words:
+        - SB
+        - FIG 8
+        - FIG-8
+        - FIGURE 8
+        - SPECTACLE
+        symbol: figure8
+      - words:
+        - SPCR
+        - SPACER
+        symbol: spacer
+      label_margin: 15.0
+      leader_length:
+      - 15.0
+      - 260.0
+      min_run_chars: 4
+      page_families:
+      - drawing
+      rating_values:
+      - 150
+      - 300
+      - 600
+      - 900
+      - 1500
+      - 2500
+      reader_prompt: Transcribe the text in this image exactly, character by character. Return only that text.
+      row_attributes:
+        size:
+        - size_inch
+        - size
+        class:
+        - pipe_class
+        - class
+        rating:
+        - rating
+      circle_diameter:
+      - 1.5
+      - 40.0
+      min_label_chars: 10
+      polygon_max_rms: 0.08
+      reader_max_side: 1400
+      reader_provider: qwen9b
+      label_candidates: 3
+      circle_min_curves: 4
+      blind_max_diameter: 12.0
+      reader_concurrency: 6
+      line_number_pattern: (\d+(?:\s*1/2)?|\d+/\d+)\s*[\"”″'’]{1,2}\s*-\s*([A-Z]{1,3})\s*-\s*(\d{3})\s*-\s*(\d{3,5})\s*-\s*([A-Z]\d{1,2}[A-Z]{1,2})
+      polygon_max_segment: 2.5
+      leader_tip_tolerance: 4.0
+      polygon_min_segments: 8
+      blind_centre_distance:
+      - 0.8
+      - 1.25
+      blind_equal_tolerance: 0.3
+      leader_text_tolerance: 25.0
+      spacer_size_tolerance: 0.4
+- ruleset_key: copilot_pid_takeoff
+  version: 2
+  description: 'BOQ Copilot P&ID take-off - drawn symbols (figure-8 blinds, spacers) read from the vector drawing (v2: figure-8
+    counts go to review)'
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      intents:
+      - count
+      own_gap: 30.0
+      char_gap: 18.0
+      max_hops: 6
+      wrap_gap: 6.0
+      chain_gap: 30.0
+      glyph_max: 9.6
+      min_chain: 12.0
+      min_piece: 2.0
+      own_reach: 2.5
+      label_perp: 16.0
+      review_hops: 2
+      spacer_stem:
+      - 2.0
+      - 12.0
+      text_height:
+      - 6.0
+      - 9.6
+      item_symbols:
+      - words:
+        - SB
+        - FIG 8
+        - FIG-8
+        - FIGURE 8
+        - SPECTACLE
+        symbol: figure8
+      - words:
+        - SPCR
+        - SPACER
+        symbol: spacer
+      label_margin: 15.0
+      leader_length:
+      - 15.0
+      - 260.0
+      min_run_chars: 4
+      page_families:
+      - drawing
+      rating_values:
+      - 150
+      - 300
+      - 600
+      - 900
+      - 1500
+      - 2500
+      reader_prompt: Transcribe the text in this image exactly, character by character. Return only that text.
+      review_symbols:
+      - figure8
+      row_attributes:
+        size:
+        - size_inch
+        - size
+        class:
+        - pipe_class
+        - class
+        rating:
+        - rating
+      circle_diameter:
+      - 1.5
+      - 40.0
+      min_label_chars: 10
+      polygon_max_rms: 0.08
+      reader_max_side: 1400
+      reader_provider: qwen9b
+      label_candidates: 3
+      circle_min_curves: 4
+      blind_max_diameter: 12.0
+      reader_concurrency: 6
+      line_number_pattern: (\d+(?:\s*1/2)?|\d+/\d+)\s*[\"”″'’]{1,2}\s*-\s*([A-Z]{1,3})\s*-\s*(\d{3})\s*-\s*(\d{3,5})\s*-\s*([A-Z]\d{1,2}[A-Z]{1,2})
+      polygon_max_segment: 2.5
+      leader_tip_tolerance: 4.0
+      polygon_min_segments: 8
+      blind_centre_distance:
+      - 0.8
+      - 1.25
+      blind_equal_tolerance: 0.3
+      leader_text_tolerance: 25.0
+      spacer_size_tolerance: 0.4
+- ruleset_key: copilot_pid_takeoff
+  version: 3
+  description: 'BOQ Copilot P&ID take-off - drawn symbols (figure-8 blinds, spacers) read from the vector drawing (v3: line-number
+    lists, symbol scale, leader arrowheads, own-pipe labels; v2: figure-8 counts go to review)'
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      intents:
+      - count
+      own_gap: 30.0
+      char_gap: 18.0
+      max_hops: 6
+      wrap_gap: 6.0
+      chain_gap: 30.0
+      glyph_max: 9.6
+      min_chain: 12.0
+      min_piece: 2.0
+      own_reach: 2.5
+      label_perp: 16.0
+      review_hops: 2
+      spacer_stem:
+      - 2.0
+      - 12.0
+      text_height:
+      - 6.0
+      - 9.6
+      item_symbols:
+      - words:
+        - SB
+        - FIG 8
+        - FIG-8
+        - FIGURE 8
+        - SPECTACLE
+        symbol: figure8
+      - words:
+        - SPCR
+        - SPACER
+        symbol: spacer
+      label_margin: 15.0
+      leader_length:
+      - 10.0
+      - 260.0
+      min_run_chars: 4
+      page_families:
+      - drawing
+      rating_values:
+      - 150
+      - 300
+      - 600
+      - 900
+      - 1500
+      - 2500
+      reader_prompt: Transcribe the text in this image exactly, character by character. Return only that text.
+      arrow_max_size: 8.0
+      own_label_perp: 32.0
+      review_symbols:
+      - figure8
+      row_attributes:
+        size:
+        - size_inch
+        - size
+        class:
+        - pipe_class
+        - class
+        rating:
+        - rating
+      circle_diameter:
+      - 1.5
+      - 40.0
+      min_label_chars: 10
+      polygon_max_rms: 0.08
+      reader_max_side: 1400
+      reader_provider: qwen9b
+      arrow_stroke_max: 10.0
+      label_candidates: 3
+      arrow_min_strokes: 3
+      circle_min_curves: 4
+      blind_max_diameter: 12.0
+      reader_concurrency: 6
+      line_number_pattern: (\d+(?:1/2)?|\d+/\d+)[\"”″'’]{1,2}-([A-Z]{1,3})-(\d{3})-(\d{3,5}(?:/\d{3,5})*)-([A-Z]\d{1,2}[A-Z]{1,2})
+      polygon_max_segment: 2.5
+      leader_tip_tolerance: 4.0
+      polygon_min_segments: 8
+      blind_centre_distance:
+      - 0.8
+      - 1.25
+      blind_equal_tolerance: 0.3
+      leader_requires_arrow: true
+      leader_text_tolerance: 25.0
+      spacer_size_tolerance: 0.4
+      symbol_scale_tolerance: 0.25
+- ruleset_key: copilot_pid_takeoff
+  version: 4
+  description: 'BOQ Copilot P&ID take-off - drawn symbols (figure-8 blinds, spacers) read from the vector drawing (v3: line-number
+    lists, symbol scale, leader arrowheads, own-pipe labels; v2: figure-8 counts go to review) v4: figure-8 drawn as one filled
+    "8" outline; sheets lettered at another scale; reference labels (LINE SIZE n) resolved through the sheet''s table.'
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      intents:
+      - count
+      own_gap: 30.0
+      char_gap: 18.0
+      max_hops: 6
+      wrap_gap: 6.0
+      chain_gap: 30.0
+      glyph_max: 9.6
+      min_chain: 12.0
+      min_piece: 2.0
+      own_reach: 2.5
+      label_perp: 16.0
+      review_hops: 2
+      spacer_stem:
+      - 2.0
+      - 12.0
+      text_height:
+      - 6.0
+      - 9.6
+      item_symbols:
+      - words:
+        - SB
+        - FIG 8
+        - FIG-8
+        - FIGURE 8
+        - SPECTACLE
+        symbol: figure8
+      - words:
+        - SPCR
+        - SPACER
+        symbol: spacer
+      label_margin: 15.0
+      leader_length:
+      - 10.0
+      - 260.0
+      min_run_chars: 4
+      outline_blind:
+        aspect:
+        - 1.6
+        - 2.4
+        max_size: 20.0
+        min_segments: 8
+        max_segment_ratio: 0.35
+      own_reach_min: 14.0
+      page_families:
+      - drawing
+      rating_values:
+      - 150
+      - 300
+      - 600
+      - 900
+      - 1500
+      - 2500
+      reader_prompt: Transcribe the text in this image exactly, character by character. Return only that text.
+      arrow_max_size: 8.0
+      own_label_perp: 32.0
+      review_symbols:
+      - figure8
+      row_attributes:
+        size:
+        - size_inch
+        - size
+        class:
+        - pipe_class
+        - class
+        rating:
+        - rating
+      scaled_lengths:
+      - glyph_max
+      - text_height
+      - char_gap
+      - wrap_gap
+      - min_piece
+      - chain_gap
+      - min_chain
+      - own_gap
+      - own_reach_min
+      - label_perp
+      - own_label_perp
+      - label_margin
+      - leader_length
+      - leader_text_tolerance
+      - leader_tip_tolerance
+      - arrow_max_size
+      - arrow_stroke_max
+      circle_diameter:
+      - 1.5
+      - 40.0
+      lettering_scale: true
+      min_label_chars: 10
+      polygon_max_rms: 0.08
+      reader_max_side: 1400
+      reader_provider: qwen9b
+      arrow_stroke_max: 10.0
+      label_candidates: 3
+      arrow_min_strokes: 3
+      circle_min_curves: 4
+      blind_max_diameter: 12.0
+      reader_concurrency: 6
+      header_height_ratio: 1.6
+      line_number_pattern: (\d+(?:1/2)?|\d+/\d+)[\"”″'’]{1,2}-([A-Z]{1,3})-(\d{3})-(\d{3,5}(?:/\d{3,5})*)-([A-Z]\d{1,2}[A-Z]{1,2})
+      polygon_max_segment: 2.5
+      reference_max_reads: 24
+      leader_tip_tolerance: 4.0
+      polygon_min_segments: 8
+      reference_header_gap: 3.0
+      blind_centre_distance:
+      - 0.8
+      - 1.25
+      blind_equal_tolerance: 0.3
+      leader_requires_arrow: true
+      leader_text_tolerance: 25.0
+      spacer_size_tolerance: 0.4
+      symbol_scale_tolerance: 0.25
+      reference_label_pattern: (LINE\s*(?:SIZE|NO|NUMBER|REF))\.?\s*[(\[]?\s*(\d{1,2}|[\u2460-\u2473])
+- ruleset_key: copilot_pid_takeoff
+  version: 5
+  description: 'BOQ Copilot P&ID take-off - drawn symbols (figure-8 blinds, spacers) read from the vector drawing (v3: line-number
+    lists, symbol scale, leader arrowheads, own-pipe labels; v2: figure-8 counts go to review) v4: figure-8 drawn as one filled
+    "8" outline; sheets lettered at another scale; reference labels (LINE SIZE n) resolved through the sheet''s table. v5:
+    circles from joined arcs; labels along the pipe before labels past its end; same line (corners, colinear pieces) before
+    branches; blinds classified by the PMS item for class and size (approved spec mapping).'
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      intents:
+      - count
+      page_families:
+      - drawing
+      item_symbols:
+      - symbol: figure8
+        words:
+        - SB
+        - FIG 8
+        - FIG-8
+        - FIGURE 8
+        - SPECTACLE
+      - symbol: spacer
+        words:
+        - SPCR
+        - SPACER
+      row_attributes:
+        size:
+        - size_inch
+        - size
+        class:
+        - pipe_class
+        - class
+        rating:
+        - rating
+      circle_diameter:
+      - 1.5
+      - 40.0
+      circle_min_curves: 4
+      polygon_min_segments: 8
+      polygon_max_segment: 2.5
+      polygon_max_rms: 0.08
+      blind_max_diameter: 12.0
+      blind_equal_tolerance: 0.3
+      blind_centre_distance:
+      - 0.8
+      - 1.25
+      symbol_scale_tolerance: 0.25
+      arc_join_tolerance: 0.3
+      arc_min_coverage: 10
+      outline_blind:
+        aspect:
+        - 1.6
+        - 2.4
+        max_size: 20.0
+        min_segments: 8
+        max_segment_ratio: 0.35
+      lettering_scale: true
+      scaled_lengths:
+      - glyph_max
+      - text_height
+      - char_gap
+      - wrap_gap
+      - min_piece
+      - chain_gap
+      - min_chain
+      - own_gap
+      - own_reach_min
+      - label_perp
+      - own_label_perp
+      - label_margin
+      - leader_length
+      - leader_text_tolerance
+      - leader_tip_tolerance
+      - arrow_max_size
+      - arrow_stroke_max
+      spacer_size_tolerance: 0.4
+      spacer_stem:
+      - 2.0
+      - 12.0
+      glyph_max: 9.6
+      text_height:
+      - 6.0
+      - 9.6
+      char_gap: 18.0
+      min_run_chars: 4
+      min_label_chars: 10
+      wrap_gap: 6.0
+      min_piece: 2.0
+      chain_gap: 30.0
+      min_chain: 12.0
+      own_reach: 2.5
+      own_reach_min: 14.0
+      own_gap: 30.0
+      label_perp: 16.0
+      own_label_perp: 32.0
+      label_margin: 15.0
+      leader_length:
+      - 10.0
+      - 260.0
+      leader_text_tolerance: 25.0
+      leader_tip_tolerance: 4.0
+      leader_requires_arrow: true
+      arrow_max_size: 8.0
+      arrow_stroke_max: 10.0
+      arrow_min_strokes: 3
+      max_hops: 6
+      label_candidates: 3
+      review_hops: 2
+      review_symbols:
+      - figure8
+      classify_by_pms: true
+      reader_provider: qwen9b
+      reader_prompt: Transcribe the text in this image exactly, character by character. Return only that text.
+      reader_max_side: 1400
+      reader_concurrency: 6
+      line_number_pattern: (\d+(?:1/2)?|\d+/\d+)[\"”″'’]{1,2}-([A-Z]{1,3})-(\d{3})-(\d{3,5}(?:/\d{3,5})*)-([A-Z]\d{1,2}[A-Z]{1,2})
+      reference_label_pattern: (LINE\s*(?:SIZE|NO|NUMBER|REF))\.?\s*[(\[]?\s*(\d{1,2}|[\u2460-\u2473])
+      reference_header_gap: 3.0
+      header_height_ratio: 1.6
+      reference_max_reads: 24
+      rating_values:
+      - 150
+      - 300
+      - 600
+      - 900
+      - 1500
+      - 2500

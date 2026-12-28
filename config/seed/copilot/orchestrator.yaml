@@ -1,0 +1,813 @@
+# BOQ Copilot - structured query decomposition (Phase 4) and query execution orchestrator (Phase 5),
+# docs/Accuracy-Enrich/copilot-evidence.md Parts 5-7. Code holds identical defaults
+# (eidos.copilot.planner.DECOMPOSITION_DEFAULTS, eidos.copilot.orchestrator.DEFAULTS); tests/copilot_orchestrator checks
+# that this file and the code agree. Query templates are keyed by query intent and filled from column-role slots
+# (subject / identity / specification / scope / remarks / measure) - nothing branches on a discipline, a client or a
+# column name.
+#
+# copilot_query_decomposition: how QueryPlan.queries is built (eidos.copilot.planner.build_queries) and refined by the
+#   model (prompt copilot_query_planner v2). share_across_locations: one model decomposition per description for all
+#   its location columns (the label is the slot {location}) and for all its client columns (MTO revisions).
+# copilot_orchestrator: execution (dependency levels, bounded concurrency, per-query cap, merge order), routing of the
+#   quantity query to the computation / census tools, and the sufficiency loop (max_rounds follow-up rounds on
+#   missing / out-of-scope; a conflict runs the validation query; absence is never zero).
+rulesets:
+- ruleset_key: copilot_query_decomposition
+  version: 1
+  description: BOQ Copilot query decomposition - per-intent templates from column roles (Phase 4)
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      share_across_locations: true
+      location_slot: '{location}'
+      scope_dimension_kinds: [location, area, tank]
+      max_identifiers_per_query: 3
+      max_subject_words: 8
+      subject_split:
+      - ' - '
+      - ' – '
+      - '
+
+        '
+      - ;
+      - ' FOR '
+      drop_parenthetical: true
+      subject_stopwords: [AND, THE, WITH, ALL, OTHER, TYPE, ITEM, ITEMS, SUPPLY, PROVIDING, INCLUDING, OF, TO, IN, 'ON',
+        AT, BY, AS, PER, FROM, NOS, QTY, QUANTITY, TOTAL, DRAWING, DRAWINGS, LAYOUT, LAYOUTS, DETAIL, DETAILS]
+      parent_levels: 2
+      parent_when_subject_words_below: 3
+      max_qualifier_chars: 40
+      max_remark_chars: 80
+      max_text_chars: 300
+      max_queries: 7
+      max_model_queries: 2
+      computed_dimensions: [length, area, volume, mass, weight]
+      measure_words:
+        count: [QTY]
+        length: [LENGTH]
+        area: [AREA]
+        volume: [VOLUME]
+        mass: [WEIGHT]
+        weight: [WEIGHT]
+      evidence_types:
+        count: schedule, index or list with one row per item; drawing tags / symbols
+        length: bill of materials, line list or layout with dimensions
+        area: plan / layout with dimensions or a quantity schedule
+        volume: plan and section with dimensions or a quantity schedule
+        mass: weight table, bill of materials or weight summary
+        default: schedule, bill of materials or quantity table
+      verify_specification: false
+      queries:
+      - intent: identification
+        text: '{subject} {identity} {identifiers}'
+        retrieval: [identifier, lexical, text, graph]
+        expected_answer: list
+        acceptance: ['names the row''s item: {subject} {identity}']
+        stop_when: the item is identified on at least one source
+        filters: [identifiers, identity]
+      - intent: attributes
+        text: '{subject} {identity} {specification}'
+        when:
+          any:
+          - field: intent
+            eq: attribute
+          - all:
+            - field: verify_specification
+              eq: true
+            - field: has_specification
+              eq: true
+        retrieval: [lexical, text, table]
+        expected_answer: value
+        depends_on: [identification]
+        acceptance: [states the specification of the identified item]
+        stop_when: every specification value is stated
+        filters: [identity]
+      - intent: scope
+        text: '{subject} {scope} {remarks}'
+        when:
+          any:
+          - field: has_scope
+            eq: true
+          - field: has_remarks
+            eq: true
+        retrieval: [structured, lexical, text]
+        expected_answer: yes_no
+        acceptance: ['the evidence belongs to {scope_or_row}', agrees with the remarks]
+        stop_when: the scope of the evidence is confirmed
+        filters: [location]
+      - intent: quantity
+        text: '{subject} {identity} {scope} {measure}'
+        when:
+          field: intent
+          ne: attribute
+        retrieval: [identifier, structured, lexical, text, graph]
+        expected_answer: '{intent}'
+        depends_on: [identification]
+        acceptance: ['states the {measure_or_intent} of exactly this item in {unit_or_row_unit}', or the inputs to compute
+            it]
+        stop_when: a value or all computation inputs are stated
+        filters: [identifiers, identity, location]
+      - intent: validation
+        text: '{subject} {identity} {scope}'
+        optional: true
+        retrieval: [visual]
+        expected_answer: '{intent}'
+        depends_on: [quantity]
+        acceptance: [an independent source (another document or a drawing) agrees]
+        stop_when: two independent sources agree
+        filters: [identity, location]
+      add_retrieval:
+      - when:
+          field: intent
+          eq: count
+        intents: [quantity]
+        modes: [census, visual]
+      - when:
+          field: computed
+          eq: true
+        intents: [quantity]
+        modes: [compute]
+      validation_required_when:
+        field: action
+        eq: validate_existing
+- ruleset_key: copilot_orchestrator
+  version: 1
+  description: BOQ Copilot query execution orchestrator and evidence sufficiency loop (Phase 5)
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      concurrency: 3
+      per_query_top_k: 10
+      max_evidence: 40
+      merge_priority: [quantity, follow_up, identification, scope, attributes, validation]
+      dependency_documents: 2
+      execute_optional: false
+      route_compute_by_query: true
+      route_census_by_query: false
+      sufficiency:
+        max_rounds: 2
+        max_follow_ups_per_round: 2
+        follow_up_on: [missing, out_of_scope]
+        conflict_follow_up: true
+        follow_up_text: '{field} {subject} {identity} {scope}'
+        follow_up_retrieval: [lexical, text]
+        modality_switch: true
+        generic_fields: [unit, value, quantity, count, location]
+        field_terms: [WEIGHT, MASS, LENGTH, WIDTH, HEIGHT, DEPTH, DIAMETER, THICKNESS, AREA, VOLUME, COUNT, QTY, QUANTITY,
+          TOTAL, DENSITY, SUMMARY, SCHEDULE, TABLE]
+        out_of_scope_reasons: [scope_mismatch, location_mismatch, subject_unclear]
+- ruleset_key: copilot_query_decomposition
+  version: 2
+  description: 'BOQ Copilot query decomposition - per-intent templates (v2: item-name-only identification query)'
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      share_across_locations: true
+      location_slot: '{location}'
+      scope_dimension_kinds:
+      - location
+      - area
+      - tank
+      max_identifiers_per_query: 3
+      max_subject_words: 8
+      subject_split:
+      - ' - '
+      - ' – '
+      - '
+
+        '
+      - ;
+      - ' FOR '
+      drop_parenthetical: true
+      subject_stopwords:
+      - AND
+      - THE
+      - WITH
+      - ALL
+      - OTHER
+      - TYPE
+      - ITEM
+      - ITEMS
+      - SUPPLY
+      - PROVIDING
+      - INCLUDING
+      - OF
+      - TO
+      - IN
+      - 'ON'
+      - AT
+      - BY
+      - AS
+      - PER
+      - FROM
+      - NOS
+      - QTY
+      - QUANTITY
+      - TOTAL
+      - DRAWING
+      - DRAWINGS
+      - LAYOUT
+      - LAYOUTS
+      - DETAIL
+      - DETAILS
+      parent_levels: 2
+      parent_when_subject_words_below: 3
+      max_qualifier_chars: 40
+      max_remark_chars: 80
+      max_text_chars: 300
+      max_queries: 7
+      max_model_queries: 2
+      computed_dimensions:
+      - length
+      - area
+      - volume
+      - mass
+      - weight
+      measure_words:
+        count:
+        - QTY
+        length:
+        - LENGTH
+        area:
+        - AREA
+        volume:
+        - VOLUME
+        mass:
+        - WEIGHT
+        weight:
+        - WEIGHT
+      evidence_types:
+        count: schedule, index or list with one row per item; drawing tags / symbols
+        length: bill of materials, line list or layout with dimensions
+        area: plan / layout with dimensions or a quantity schedule
+        volume: plan and section with dimensions or a quantity schedule
+        mass: weight table, bill of materials or weight summary
+        default: schedule, bill of materials or quantity table
+      verify_specification: false
+      queries:
+      - intent: identification
+        text: '{subject} {identity} {identifiers}'
+        retrieval:
+        - identifier
+        - lexical
+        - text
+        - graph
+        expected_answer: list
+        acceptance:
+        - 'names the row''s item: {subject} {identity}'
+        stop_when: the item is identified on at least one source
+        filters:
+        - identifiers
+        - identity
+      - intent: identification
+        text: '{item}'
+        retrieval:
+        - lexical
+        - text
+        expected_answer: list
+        acceptance:
+        - 'names the row''s item: {item}'
+        optional: true
+        stop_when: the item is identified on at least one source
+      - intent: attributes
+        text: '{subject} {identity} {specification}'
+        when:
+          any:
+          - field: intent
+            eq: attribute
+          - all:
+            - field: verify_specification
+              eq: true
+            - field: has_specification
+              eq: true
+        retrieval:
+        - lexical
+        - text
+        - table
+        expected_answer: value
+        depends_on:
+        - identification
+        acceptance:
+        - states the specification of the identified item
+        stop_when: every specification value is stated
+        filters:
+        - identity
+      - intent: scope
+        text: '{subject} {scope} {remarks}'
+        when:
+          any:
+          - field: has_scope
+            eq: true
+          - field: has_remarks
+            eq: true
+        retrieval:
+        - structured
+        - lexical
+        - text
+        expected_answer: yes_no
+        acceptance:
+        - the evidence belongs to {scope_or_row}
+        - agrees with the remarks
+        stop_when: the scope of the evidence is confirmed
+        filters:
+        - location
+      - intent: quantity
+        text: '{subject} {identity} {scope} {measure}'
+        when:
+          field: intent
+          ne: attribute
+        retrieval:
+        - identifier
+        - structured
+        - lexical
+        - text
+        - graph
+        expected_answer: '{intent}'
+        depends_on:
+        - identification
+        acceptance:
+        - states the {measure_or_intent} of exactly this item in {unit_or_row_unit}
+        - or the inputs to compute it
+        stop_when: a value or all computation inputs are stated
+        filters:
+        - identifiers
+        - identity
+        - location
+      - intent: validation
+        text: '{subject} {identity} {scope}'
+        optional: true
+        retrieval:
+        - visual
+        expected_answer: '{intent}'
+        depends_on:
+        - quantity
+        acceptance:
+        - an independent source (another document or a drawing) agrees
+        stop_when: two independent sources agree
+        filters:
+        - identity
+        - location
+      add_retrieval:
+      - when:
+          field: intent
+          eq: count
+        intents:
+        - quantity
+        modes:
+        - census
+        - visual
+      - when:
+          field: computed
+          eq: true
+        intents:
+        - quantity
+        modes:
+        - compute
+      validation_required_when:
+        field: action
+        eq: validate_existing
+- ruleset_key: copilot_query_decomposition
+  version: 3
+  description: 'BOQ Copilot query decomposition - per-intent templates (v3: item + section heading query)'
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      share_across_locations: true
+      location_slot: '{location}'
+      scope_dimension_kinds:
+      - location
+      - area
+      - tank
+      max_identifiers_per_query: 3
+      max_subject_words: 8
+      subject_split:
+      - ' - '
+      - ' – '
+      - '
+
+        '
+      - ;
+      - ' FOR '
+      drop_parenthetical: true
+      subject_stopwords:
+      - AND
+      - THE
+      - WITH
+      - ALL
+      - OTHER
+      - TYPE
+      - ITEM
+      - ITEMS
+      - SUPPLY
+      - PROVIDING
+      - INCLUDING
+      - OF
+      - TO
+      - IN
+      - 'ON'
+      - AT
+      - BY
+      - AS
+      - PER
+      - FROM
+      - NOS
+      - QTY
+      - QUANTITY
+      - TOTAL
+      - DRAWING
+      - DRAWINGS
+      - LAYOUT
+      - LAYOUTS
+      - DETAIL
+      - DETAILS
+      parent_levels: 2
+      parent_when_subject_words_below: 3
+      max_qualifier_chars: 40
+      max_remark_chars: 80
+      max_text_chars: 300
+      max_queries: 7
+      max_model_queries: 2
+      computed_dimensions:
+      - length
+      - area
+      - volume
+      - mass
+      - weight
+      measure_words:
+        count:
+        - QTY
+        length:
+        - LENGTH
+        area:
+        - AREA
+        volume:
+        - VOLUME
+        mass:
+        - WEIGHT
+        weight:
+        - WEIGHT
+      evidence_types:
+        count: schedule, index or list with one row per item; drawing tags / symbols
+        length: bill of materials, line list or layout with dimensions
+        area: plan / layout with dimensions or a quantity schedule
+        volume: plan and section with dimensions or a quantity schedule
+        mass: weight table, bill of materials or weight summary
+        default: schedule, bill of materials or quantity table
+      verify_specification: false
+      queries:
+      - intent: identification
+        text: '{subject} {identity} {identifiers}'
+        retrieval:
+        - identifier
+        - lexical
+        - text
+        - graph
+        expected_answer: list
+        acceptance:
+        - 'names the row''s item: {subject} {identity}'
+        stop_when: the item is identified on at least one source
+        filters:
+        - identifiers
+        - identity
+      - intent: identification
+        text: '{item}'
+        retrieval:
+        - lexical
+        - text
+        expected_answer: list
+        acceptance:
+        - 'names the row''s item: {item}'
+        optional: true
+        stop_when: the item is identified on at least one source
+      - intent: identification
+        text: '{item} {section}'
+        retrieval:
+        - lexical
+        - text
+        expected_answer: list
+        acceptance:
+        - 'names the row''s item: {item} ({section})'
+        optional: true
+        stop_when: the item is identified on at least one source
+      - intent: attributes
+        text: '{subject} {identity} {specification}'
+        when:
+          any:
+          - field: intent
+            eq: attribute
+          - all:
+            - field: verify_specification
+              eq: true
+            - field: has_specification
+              eq: true
+        retrieval:
+        - lexical
+        - text
+        - table
+        expected_answer: value
+        depends_on:
+        - identification
+        acceptance:
+        - states the specification of the identified item
+        stop_when: every specification value is stated
+        filters:
+        - identity
+      - intent: scope
+        text: '{subject} {scope} {remarks}'
+        when:
+          any:
+          - field: has_scope
+            eq: true
+          - field: has_remarks
+            eq: true
+        retrieval:
+        - structured
+        - lexical
+        - text
+        expected_answer: yes_no
+        acceptance:
+        - the evidence belongs to {scope_or_row}
+        - agrees with the remarks
+        stop_when: the scope of the evidence is confirmed
+        filters:
+        - location
+      - intent: quantity
+        text: '{subject} {identity} {scope} {measure}'
+        when:
+          field: intent
+          ne: attribute
+        retrieval:
+        - identifier
+        - structured
+        - lexical
+        - text
+        - graph
+        expected_answer: '{intent}'
+        depends_on:
+        - identification
+        acceptance:
+        - states the {measure_or_intent} of exactly this item in {unit_or_row_unit}
+        - or the inputs to compute it
+        stop_when: a value or all computation inputs are stated
+        filters:
+        - identifiers
+        - identity
+        - location
+      - intent: validation
+        text: '{subject} {identity} {scope}'
+        optional: true
+        retrieval:
+        - visual
+        expected_answer: '{intent}'
+        depends_on:
+        - quantity
+        acceptance:
+        - an independent source (another document or a drawing) agrees
+        stop_when: two independent sources agree
+        filters:
+        - identity
+        - location
+      add_retrieval:
+      - when:
+          field: intent
+          eq: count
+        intents:
+        - quantity
+        modes:
+        - census
+        - visual
+      - when:
+          field: computed
+          eq: true
+        intents:
+        - quantity
+        modes:
+        - compute
+      validation_required_when:
+        field: action
+        eq: validate_existing
+- ruleset_key: copilot_query_decomposition
+  version: 4
+  description: 'BOQ Copilot query decomposition - per-intent templates (v4: item + section query always runs)'
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      share_across_locations: true
+      location_slot: '{location}'
+      scope_dimension_kinds:
+      - location
+      - area
+      - tank
+      max_identifiers_per_query: 3
+      max_subject_words: 8
+      subject_split:
+      - ' - '
+      - ' – '
+      - '
+
+        '
+      - ;
+      - ' FOR '
+      drop_parenthetical: true
+      subject_stopwords:
+      - AND
+      - THE
+      - WITH
+      - ALL
+      - OTHER
+      - TYPE
+      - ITEM
+      - ITEMS
+      - SUPPLY
+      - PROVIDING
+      - INCLUDING
+      - OF
+      - TO
+      - IN
+      - 'ON'
+      - AT
+      - BY
+      - AS
+      - PER
+      - FROM
+      - NOS
+      - QTY
+      - QUANTITY
+      - TOTAL
+      - DRAWING
+      - DRAWINGS
+      - LAYOUT
+      - LAYOUTS
+      - DETAIL
+      - DETAILS
+      parent_levels: 2
+      parent_when_subject_words_below: 3
+      max_qualifier_chars: 40
+      max_remark_chars: 80
+      max_text_chars: 300
+      max_queries: 7
+      max_model_queries: 2
+      computed_dimensions:
+      - length
+      - area
+      - volume
+      - mass
+      - weight
+      measure_words:
+        count:
+        - QTY
+        length:
+        - LENGTH
+        area:
+        - AREA
+        volume:
+        - VOLUME
+        mass:
+        - WEIGHT
+        weight:
+        - WEIGHT
+      evidence_types:
+        count: schedule, index or list with one row per item; drawing tags / symbols
+        length: bill of materials, line list or layout with dimensions
+        area: plan / layout with dimensions or a quantity schedule
+        volume: plan and section with dimensions or a quantity schedule
+        mass: weight table, bill of materials or weight summary
+        default: schedule, bill of materials or quantity table
+      verify_specification: false
+      queries:
+      - intent: identification
+        text: '{subject} {identity} {identifiers}'
+        retrieval:
+        - identifier
+        - lexical
+        - text
+        - graph
+        expected_answer: list
+        acceptance:
+        - 'names the row''s item: {subject} {identity}'
+        stop_when: the item is identified on at least one source
+        filters:
+        - identifiers
+        - identity
+      - intent: identification
+        text: '{item}'
+        retrieval:
+        - lexical
+        - text
+        expected_answer: list
+        acceptance:
+        - 'names the row''s item: {item}'
+        optional: true
+        stop_when: the item is identified on at least one source
+      - intent: identification
+        text: '{item} {section}'
+        retrieval:
+        - lexical
+        - text
+        expected_answer: list
+        acceptance:
+        - 'names the row''s item: {item} ({section})'
+        optional: false
+        stop_when: the item is identified on at least one source
+      - intent: attributes
+        text: '{subject} {identity} {specification}'
+        when:
+          any:
+          - field: intent
+            eq: attribute
+          - all:
+            - field: verify_specification
+              eq: true
+            - field: has_specification
+              eq: true
+        retrieval:
+        - lexical
+        - text
+        - table
+        expected_answer: value
+        depends_on:
+        - identification
+        acceptance:
+        - states the specification of the identified item
+        stop_when: every specification value is stated
+        filters:
+        - identity
+      - intent: scope
+        text: '{subject} {scope} {remarks}'
+        when:
+          any:
+          - field: has_scope
+            eq: true
+          - field: has_remarks
+            eq: true
+        retrieval:
+        - structured
+        - lexical
+        - text
+        expected_answer: yes_no
+        acceptance:
+        - the evidence belongs to {scope_or_row}
+        - agrees with the remarks
+        stop_when: the scope of the evidence is confirmed
+        filters:
+        - location
+      - intent: quantity
+        text: '{subject} {identity} {scope} {measure}'
+        when:
+          field: intent
+          ne: attribute
+        retrieval:
+        - identifier
+        - structured
+        - lexical
+        - text
+        - graph
+        expected_answer: '{intent}'
+        depends_on:
+        - identification
+        acceptance:
+        - states the {measure_or_intent} of exactly this item in {unit_or_row_unit}
+        - or the inputs to compute it
+        stop_when: a value or all computation inputs are stated
+        filters:
+        - identifiers
+        - identity
+        - location
+      - intent: validation
+        text: '{subject} {identity} {scope}'
+        optional: true
+        retrieval:
+        - visual
+        expected_answer: '{intent}'
+        depends_on:
+        - quantity
+        acceptance:
+        - an independent source (another document or a drawing) agrees
+        stop_when: two independent sources agree
+        filters:
+        - identity
+        - location
+      add_retrieval:
+      - when:
+          field: intent
+          eq: count
+        intents:
+        - quantity
+        modes:
+        - census
+        - visual
+      - when:
+          field: computed
+          eq: true
+        intents:
+        - quantity
+        modes:
+        - compute
+      validation_required_when:
+        field: action
+        eq: validate_existing

@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "eidos-export/page_manifest.schema.json",
+  "title": "Page manifest record (page_manifest.jsonl)",
+  "description": "One record per physical page with its processing / coverage state.",
+  "type": "object",
+  "required": [
+    "page_id",
+    "document_version_id",
+    "page_index",
+    "pdf_page_index",
+    "printed_label",
+    "pack_page_number",
+    "width",
+    "height",
+    "rotation",
+    "page_family",
+    "text_layer",
+    "render_uri",
+    "stage_status",
+    "coverage_state"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "page_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "document_version_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "page_index": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "pdf_page_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "printed_label": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "pack_page_number": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "width": {
+      "type": "number"
+    },
+    "height": {
+      "type": "number"
+    },
+    "rotation": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "dpi": {
+      "type": [
+        "integer",
+        "null"
+      ]
+    },
+    "page_family": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "text_layer": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "is_scanned": {
+      "type": [
+        "boolean",
+        "null"
+      ]
+    },
+    "render_uri": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "thumb_uri": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "processing_status": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "stage_status": {
+      "type": "object"
+    },
+    "toc_node_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "sections": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "coverage_state": {
+      "enum": [
+        "complete",
+        "partial",
+        "failed",
+        "skipped",
+        "missing"
+      ]
+    },
+    "coverage": {
+      "type": "object"
+    },
+    "n_objects": {
+      "type": "integer"
+    },
+    "n_regions": {
+      "type": "integer"
+    }
+  }
+}

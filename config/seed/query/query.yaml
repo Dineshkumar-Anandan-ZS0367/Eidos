@@ -1,0 +1,211 @@
+# Query area configuration (owned by index-query). The profile's `query` block (profiles.generic.settings.query)
+# overrides any key below; ask()/search() accept per-call overrides too.
+rulesets:
+  - ruleset_key: query_defaults
+    version: 1
+    description: Defaults for the TOC-first query engine
+    rules:
+      - id: defaults
+        then:
+          llm_provider: default_llm
+          use_llm_answer: true          # synthesize with DB prompt answer_synthesis when the provider answers
+          use_llm_planning: false       # LLM intent classification + query decomposition (DB prompts)
+          validate_citations_with_llm: false
+          toc_top_k: 5
+          scoped_top_k: 20
+          global_fallback_min_score: 0.45
+          keyword_min_len: 2
+          routing:
+            node_types: [document, subsection, section]
+            node_type_weight: {document: 1.0, subsection: 1.0, section: 0.85, pack: 0.5}
+            agreement_bonus: 0.05       # added per additional agreeing signal
+            candidate_limit: 50
+            min_score: 0.15             # candidates below this are dropped from the plan
+            prefer_specific_nodes: true # drop a section when one of its documents is also a candidate
+            relative_min: 0.5           # ... and those scoring below this share of the best candidate
+            signals:
+              doc_number: {weight: 1.0, contained_score: 0.9}
+              trigram: {weight: 0.8, min: 0.35}
+              fuzzy_title: {weight: 0.9, min_token_ratio: 78, min_fuzzy_len: 4, min: 0.25}
+              key_terms: {weight: 0.75, min_token_ratio: 85, min_fuzzy_len: 5, min: 0.25}
+              semantic: {weight: 0.7, min: 0.2, limit: 30}
+          retrieval:
+            rrf_k: 60
+            per_signal_limit: 50
+            snippet_chars: 500
+            weights: {semantic: 1.0, fulltext: 1.0, identifier: 1.5, entity: 1.2, table_row: 1.0,
+                      toc_node: 1.0, reference: 0.5, subquery: 0.6}
+            toc_node_result_for: [identifier_lookup, toc_navigation]
+          expansion:
+            enabled: true
+            from_top_hits: 5
+            max_references: 6
+            per_reference_hits: 2
+            score_decay: 0.5
+            max_relationships: 20
+            relationship_types: null    # null = all types
+          list_all:
+            max_items: 200
+            max_occurrences_per_item: 10
+            min_type_match: 85          # rapidfuzz ratio to map the asked target onto a stored type name
+          answer:
+            max_evidence: 8
+            max_evidence_chars: 900
+            extractive_snippets: 5
+          log_results_limit: 50
+
+  # Intent rules, evaluated in priority order on {question, n_identifiers, n_keywords}. First match wins.
+  # `then.intent` in: identifier_lookup, list_all, aggregate, toc_navigation, semantic_question, comparison.
+  # Named groups `target` / `scope` are passed to the structured query.
+  - ruleset_key: query_intents
+    version: 1
+    description: Question -> intent rules
+    rules:
+      - id: how_many
+        priority: 10
+        when: {field: question, flags: i,
+               regex: "^\\s*(?:how\\s+many|count(?:\\s+of)?|number\\s+of|total\\s+(?:number\\s+of\\s+)?)\\s+(?:the\\s+)?(?P<target>[\\w\\s/&-]+?)(?:\\s+(?:are|is|exist|appear|listed|shown|used)\\b.*?)?(?:\\s+(?:in|on|within|from|across|under)\\s+(?:the\\s+)?(?P<scope>[^?]+?))?\\s*\\??\\s*$"}
+        then: {intent: aggregate, target: "{target}", scope: "{scope}"}
+        stop: true
+      - id: list_all
+        priority: 11
+        when: {field: question, flags: i,
+               regex: "^\\s*(?:please\\s+)?(?:list|show|give\\s+me|enumerate|find|get)\\s+(?:me\\s+)?(?:all|every|each)\\s+(?:of\\s+)?(?:the\\s+)?(?P<target>[\\w\\s/&-]+?)(?:\\s+(?:in|on|within|from|across|under)\\s+(?:the\\s+)?(?P<scope>[^?]+?))?\\s*\\??\\s*$"}
+        then: {intent: list_all, target: "{target}", scope: "{scope}"}
+        stop: true
+      - id: comparison
+        priority: 20
+        when: {field: question, flags: i, regex: "\\b(?:compare|comparison|difference(?:s)?\\s+between|differ|versus|vs\\.?)\\b"}
+        then: {intent: comparison}
+        stop: true
+      - id: toc_navigation
+        priority: 30
+        when: {field: question, flags: i,
+               regex: "^\\s*(?:open|show|go\\s+to|navigate\\s+to|where\\s+is|which\\s+(?:document|drawing|page|section)|find\\s+the)\\b(?:\\s+(?:the|me))?\\s*(?:document|drawing|datasheet|data\\s+sheet|spec(?:ification)?|section|page|list|itp|p&id)?"}
+        then: {intent: toc_navigation}
+        stop: true
+      - id: identifier_only
+        priority: 40
+        when: {all: [{field: n_identifiers, gte: 1}, {field: n_keywords, lte: 3}]}
+        then: {intent: identifier_lookup}
+        stop: true
+      - id: default
+        priority: 100
+        when: null
+        then: {intent: semantic_question}
+
+  # Map a list/count target onto stored types. Each rule: when on {target}, then: entity_types / object_types /
+  # object_subtypes / doc_kinds. When no rule matches, the target is fuzzy-matched against type names in the DB.
+  - ruleset_key: query_target_types
+    version: 1
+    description: Synonyms for list_all / aggregate targets
+    rules:
+      - id: valves
+        when: {field: target, flags: i, regex: "\\bvalves?\\b"}
+        then: {entity_types: [valve], object_types: [valve], object_subtypes: [valve]}
+      - id: instruments
+        when: {field: target, flags: i, regex: "\\b(?:instruments?|transmitters?|gauges?)\\b"}
+        then: {entity_types: [instrument], object_types: [instrument], object_subtypes: [instrument, transmitter, gauge]}
+      - id: equipment
+        when: {field: target, flags: i, regex: "\\b(?:equipments?|pumps?|vessels?|tanks?|exchangers?|compressors?)\\b"}
+        then: {entity_types: [equipment], object_types: [equipment], object_subtypes: [pump, vessel, tank, exchanger, compressor]}
+      - id: tags
+        when: {field: target, flags: i, regex: "\\btags?(?:\\s+numbers?)?\\b"}
+        then: {entity_types: [tag, equipment, instrument, valve]}
+      - id: standards
+        when: {field: target, flags: i, regex: "\\b(?:standards?|codes?)\\b"}
+        then: {entity_types: [standard], object_types: [standard_reference]}
+      - id: drawings
+        when: {field: target, flags: i, regex: "\\b(?:drawings?|dwgs?|p&ids?|pids?)\\b"}
+        then: {doc_kinds: [drawing, pid, sld, layout, plot_plan, ga, civil_detail, standard_drawing, schematic],
+               entity_types: [drawing]}
+      - id: datasheets
+        when: {field: target, flags: i, regex: "\\bdata\\s*sheets?\\b"}
+        then: {doc_kinds: [datasheet]}
+      - id: specifications
+        when: {field: target, flags: i, regex: "\\bspec(?:ification)?s?\\b"}
+        then: {doc_kinds: [spec, specification, standard_spec, job_spec], entity_types: [specification]}
+      - id: documents
+        when: {field: target, flags: i, regex: "^\\s*documents?\\s*$"}
+        then: {node_types: [document]}
+      - id: requirements
+        when: {field: target, flags: i, regex: "\\brequirements?\\b"}
+        then: {object_types: [requirement]}
+      - id: notes
+        when: {field: target, flags: i, regex: "\\bnotes?\\b"}
+        then: {object_types: [note]}
+      - id: tables
+        when: {field: target, flags: i, regex: "\\btables?\\b"}
+        then: {object_types: [table]}
+      - id: references
+        when: {field: target, flags: i, regex: "\\breferenc(?:es|ed)\\b"}
+        then: {references: true}
+
+  # Plural -> singular suffix rules used when fuzzy-matching a target to stored type names.
+  - ruleset_key: query_singularize
+    version: 1
+    description: Suffix rewrites for plural targets (applied in order, first match)
+    rules:
+      - {id: ies, then: {suffix: "ies", replace: "y"}}
+      - {id: ves, then: {suffix: "ves", replace: "ve"}}
+      - {id: ses, then: {suffix: "sses", replace: "ss"}}
+      - {id: es_x, then: {suffix: "xes", replace: "x"}}
+      - {id: s, then: {suffix: "s", replace: ""}}
+
+  # Bounded graph expansion of the retrieved hits (eidos.query.retrieval.graph_expand), over graph_edges_all via
+  # eidos.graph.neighbors. A separate ruleset so existing databases pick it up without re-seeding query_defaults;
+  # the profile / per-call overrides go under query.graph_expansion.
+  - ruleset_key: query_graph_expansion
+    version: 2                    # v2: Evidence RAG intents (legend_symbol, cross_page_trace, table_continuation,
+                                  #     connectivity) + always_uncertain_intents
+    description: Retrieval graph traversal - depth, per-intent edge allowlists, hub skip, context budget
+    rules:
+      - id: defaults
+        then:
+          enabled: true
+          from_top_hits: 6            # seeds = the top retrieved hits (objects / entities / table rows)
+          max_depth: 2                # hops from a seed (never more than 2)
+          max_nodes: 150              # traversal node cap (seeds always kept)
+          hub:
+            percentile: 0.99          # nodes above this degree percentile (stored edges of the version) are not
+            min_degree: 50            # expanded through; the threshold is never below min_degree
+            sample_limit: 200000      # stored edges sampled to estimate the percentile
+          statuses: [confirmed, candidate, needs_review]   # rejected edges are never followed
+          uncertain_statuses: [candidate, needs_review]    # context reached through these is flagged uncertain
+          uncertain_tiers: [AMBIGUOUS]
+          score_decay: 0.6            # score = seed score * decay^depth * edge confidence
+          uncertain_factor: 0.5       # extra factor for context reached through an uncertain edge
+          char_budget: 6000           # total context characters; seed hits are always kept even above it
+          max_added: 12               # at most this many linked items join the results
+          evidence_slots: 4           # extra numbered evidence items reserved for linked context in the answer
+          context_kinds: [object, entity, row, region, table, table_group]
+          # Regions that count as a drawing view for citations (the deepest one containing the hit is cited).
+          view_region_types: [view, detail, inset, key_plan, legend, schedule, notes, panel]
+          # Containment / audit edges are never followed: one hit must not pull a whole section or page in.
+          never_expand: [BELONGS_TO_SECTION, IN_SECTION, CHILD_SECTION_OF, PAGE_OF_DOCUMENT, ON_PAGE,
+                         REGION_OF_PAGE, CONTAINS_PAGE, CONTAINS_OBJECT, HAS_PAGE, MAPS_TO_SECTION,
+                         HEADING_OF_SECTION, ROW_OF_TABLE, CELL_OF_ROW, PRODUCED_BY, COVERAGE_OF_PAGE, NEXT_PAGE]
+          # Alias hops (identity, not traversal): a table object also seeds its table, a row its table, a
+          # drawing_view object its view region - so FRAGMENT_OF_TABLE / IN_VIEW work within depth 2.
+          alias_seeds: true
+          intents:
+            default: [IN_VIEW, DEPICTED_IN, MENTIONED_IN, SPECIFIED_BY, REFERENCES_VIEW, SECTION_CUT_IN,
+                      REFERENCES_DOCUMENT, REFERENCES_DRAWING, CONTINUES_ON, CAPTION_OF, FOOTNOTE_OF,
+                      FRAGMENT_OF_TABLE, APPLIES_TO, REFERENCES_NOTE, IDENTIFIES_ENTITY, SAME_ENTITY_AS,
+                      DEFINED_IN_TABLE]
+            identifier_lookup: [IN_VIEW, DEPICTED_IN, MENTIONED_IN, SPECIFIED_BY, REFERENCES_VIEW, SECTION_CUT_IN,
+                                REFERENCES_DOCUMENT, CONTINUES_ON, CAPTION_OF, FRAGMENT_OF_TABLE, APPLIES_TO,
+                                IDENTIFIES_ENTITY, SAME_ENTITY_AS, CONNECTED_TO]
+            semantic_question: [IN_VIEW, DEPICTED_IN, SPECIFIED_BY, REFERENCES_VIEW, SECTION_CUT_IN,
+                                CONTINUES_ON, CAPTION_OF, FOOTNOTE_OF, FRAGMENT_OF_TABLE, APPLIES_TO,
+                                REFERENCES_NOTE, DEFINED_IN_TABLE, REFERENCES_FORMULA]
+            comparison: [IN_VIEW, SPECIFIED_BY, CONTINUES_ON, FRAGMENT_OF_TABLE, SAME_ENTITY_AS, DEFINED_IN_TABLE]
+            toc_navigation: [REFERENCES_DOCUMENT, REFERENCES_DRAWING, REFERENCES_VIEW, LOCATES]
+            # ---- Evidence RAG (eidos.rag.retrieval_service.get_graph_neighbors / agent); never chosen by ask()
+            legend_symbol: [EXPLAINS_SYMBOL_TYPE, INSTANCE_OF_SYMBOL_TYPE, DEFINED_IN_TABLE, REFERENCES_NOTE]
+            cross_page_trace: [CONTINUES_TO, CONTINUES_ON, REFERENCES_DRAWING, REFERENCES_VIEW, SECTION_CUT_IN,
+                               LOCATES, SAME_ENTITY_AS, REFERENCES_DOCUMENT]
+            table_continuation: [CONTINUES_ON, FRAGMENT_OF_TABLE, CAPTION_OF, FOOTNOTE_OF]
+            connectivity: [CONNECTED_TO, CONTINUES_TO, SAME_ENTITY_AS, IDENTIFIES_ENTITY]
+          # Context reached under these intents is always flagged uncertain (connectivity is never stated as fact).
+          always_uncertain_intents: [connectivity]

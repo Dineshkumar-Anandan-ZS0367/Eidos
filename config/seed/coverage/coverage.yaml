@@ -1,0 +1,97 @@
+# Stage 85 `coverage` (eidos.coverage.stage) + the coverage checks of `validate` (eidos.index.validate).
+#
+# Word accounting: every word of words.json on every page is claimed by an extracted object (bbox overlap +
+# text match, any stage), by boilerplate (triage repeated lines, boilerplate regions), ignored as punctuation,
+# or kept as a `residual_text` object (lines clustered into blocks) that is indexed and searchable. Nothing is
+# dropped silently.
+#
+# Rulesets:
+#   coverage_params                  params (thresholds, matching, clustering, stage expectations by route)
+#   coverage_expectations            expected object kinds per page (all matching rules apply)
+#   coverage_index_representations   index representations for residual_text (merged into
+#                                    index_representations by the indexer)
+# Profile override: settings.coverage (any coverage_params key).
+
+rulesets:
+  - ruleset_key: coverage_params
+    version: 1
+    description: Word accounting, residual clustering, page_coverage roll-up and review thresholds
+    rules:
+      - id: params
+        kind: params
+        then:
+          # a page whose words are claimed by structured objects below this share -> review + state partial
+          word_coverage_min: 0.85
+          # share of a word's box that must lie inside an object / evidence box to claim it
+          min_word_overlap: 0.5
+          # the claiming object's text must contain the word (a figure box does not swallow its labels);
+          # object types in bbox_only_object_types claim by geometry alone
+          require_text_match: true
+          bbox_only_object_types: []
+          # words that carry no information (punctuation, leaders) are not counted
+          ignore_word_regex: "^[\\W_]+$"
+          # stages whose objects never claim words (the coverage stage's own residuals)
+          non_claiming_stages: [coverage]
+          # clustering of unclaimed words: words join a line when their vertical overlap >= line_y_overlap
+          # and the gap <= line_max_gap_h x word height; lines join a block when the vertical gap
+          # <= block_max_gap_h x line height and they overlap horizontally (or start near the same x)
+          line_y_overlap: 0.5
+          line_max_gap_h: 3.0
+          block_max_gap_h: 1.0
+          block_x_tolerance: 0.05
+          max_residual_chars: 4000
+          # pages of these families may legitimately have no objects
+          no_object_ok_families: [blank]
+          # which extract stage should have run for a page, by route (eidos.extract.common.page_route)
+          route_stages:
+            docling: [docling_extract]
+            drawing: [drawing_extract]
+            datasheet: [drawing_extract]
+          max_gaps: 50
+          # validate checks (eidos.index.validate.graph_checks; validate cfg keys of the same name win)
+          region_parent_tolerance: 0.01          # a child region may stick out of its parent by this much
+          view_ref_callout_types: [callout]       # objects that must resolve to a view (REFERENCES_VIEW)
+          view_ref_callout_subtypes: [view_ref]
+
+  - ruleset_key: coverage_expectations
+    version: 1
+    description: >
+      Expected object kinds per page. Data: {page_family, doc_kind, discipline, route, words_total}.
+      Output: expected = [{kind, object_types: [...]}] - a kind is present when any of its object types was
+      detected on the page. All matching rules apply.
+    rules:
+      - id: drawing_title_block
+        priority: 10
+        when: {field: page_family, in: [drawing]}
+        then: {expected: [{kind: title_block, object_types: [title_block]}]}
+      - id: datasheet_content
+        priority: 20
+        when: {field: page_family, in: [datasheet]}
+        then: {expected: [{kind: datasheet_content, object_types: [datasheet, datasheet_field, datasheet_section,
+                                                                    key_value, table, title_block]}]}
+      - id: text_content
+        priority: 30
+        when:
+          all:
+            - {field: page_family, in: [text, scan_text, table, cover, index, form]}
+            - {field: words_total, gt: 0}
+        then: {expected: [{kind: text_content, object_types: [heading, paragraph, text_block, requirement, note,
+                                                               list_item, list, table, key_value, abbreviation,
+                                                               definition, toc_entry, caption, warning, caution,
+                                                               formula, figure]}]}
+
+  - ruleset_key: coverage_index_representations
+    version: 1
+    description: >
+      Extra index_representations rules (same format) so residual_text objects are embedded and searchable.
+    rules:
+      - id: residual_text
+        priority: 12
+        when: {field: object_type, in: [residual_text]}
+        then: {representation: residual_text, source_type: text, min_chars: 2,
+               template: "{context}\n{content_text}"}
+        stop: true
+
+taxonomies:
+  object_type:
+    - {key: residual_text, label: Residual text, description: "Words of the page no extractor claimed (word accounting); kept so nothing is lost"}

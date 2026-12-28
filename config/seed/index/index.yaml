@@ -1,0 +1,202 @@
+# Index area configuration (owned by index-query).
+# Defaults rulesets (`<area>_defaults`) hold the tunables; the processing profile's `<area>` block (e.g.
+# profiles.generic.settings.index / .toc_enrich / .validate) overrides them key by key.
+rulesets:
+  - ruleset_key: index_defaults
+    version: 1
+    description: Defaults for the `index` stage (Qdrant collections, payload, representation text)
+    rules:
+      - id: defaults
+        then:
+          text_collection: eidos_text
+          toc_collection: eidos_toc
+          embedding_provider: default_embedding
+          # uuid5 namespace for deterministic point ids (change only together with a full re-index)
+          point_namespace: 3b2f6c1e-9a4d-5e7b-8c21-0f6a7d9e4b11
+          payload_version: 1
+          upsert_batch_size: 128
+          max_text_chars: 2000
+          max_payload_text_chars: 1000
+          max_table_rows_per_table: 500
+          purge_stale_points: true
+          index_entities: true
+          context_template: "[{doc_number}] {toc_title}{section_suffix}"
+          toc_template: "[{doc_number}] {title}\nDocument type: {doc_kind}\nSection: {section_title}\nKey terms: {key_terms}\n{summary}"
+          payload_keyword_fields: [document_id, document_version_id, page_id, region_id, information_object_id,
+                                   entity_id, toc_node_id, toc_node_ids, section_key, doc_kind, object_type,
+                                   object_subtype, discipline, extraction_method, verification_status,
+                                   source_type, representation, node_type, doc_number_normalized]
+          payload_integer_fields: [page_number, pack_page_number]
+
+  - ruleset_key: toc_enrich_defaults
+    version: 1
+    description: Defaults for the `toc_enrich` stage (key terms, stats, summary)
+    rules:
+      - id: defaults
+        then:
+          node_types: [document, subsection]     # enriched from their own content
+          rollup_node_types: [section, pack]     # enriched from their children
+          use_llm: false
+          llm_provider: default_llm
+          max_key_terms: 30
+          max_identifiers: 15
+          max_headings: 8
+          max_frequent_terms: 12
+          min_term_len: 3
+          min_term_count: 2
+          use_page_text_when_no_objects: true
+          max_chars_per_node: 200000
+          heading_object_types: [heading, section, subsection, section_header, title, clause_heading]
+          title_block_object_types: [title_block]
+          datasheet_object_types: [datasheet, datasheet_field, datasheet_section, key_value]
+          # structured_content keys whose values are identifiers worth routing on
+          identifier_fields: [drawing_number, drawing_no, doc_number, document_number, item_no, item_number,
+                              tag, tag_no, tag_number, equipment_tag, equipment_no, spec_number, standard,
+                              project_no, job_no]
+          identifier_ruleset: identifier_patterns
+          summary_template: "{doc_kind_label}{doc_number_part} \"{title}\" ({n_pages} pages{objects_part}).{headings_part}{key_terms_part}"
+          rollup_summary_template: "{node_type_label} \"{title}\" with {n_children} documents ({n_pages} pages).{kinds_part}{key_terms_part}"
+
+  - ruleset_key: validate_defaults
+    version: 1
+    description: Defaults for the `validate` stage (coverage + consistency report)
+    rules:
+      - id: defaults
+        then:
+          report_key: "versions/{version_id}/reports/validate.json"
+          max_scroll_points: 200000
+          max_examples: 20
+          # issue severities shown to engineers when a ratio crosses these limits
+          warn_unassigned_page_ratio: 0.05
+          warn_objects_without_evidence_ratio: 0.1
+
+  # Which representations are embedded, and with which text. Evaluated per information object (data:
+  # object_type, object_subtype, discipline, doc_kind, extraction_method, text_chars, is_boilerplate,
+  # page_family) and per entity (source: entity; data: entity_type, entity_subtype, text_chars).
+  # All matching rules apply (an object can have several representations); `stop: true` ends evaluation;
+  # `skip: true` = do not embed; `fallback: true` rules are used only when nothing else matched.
+  # Template variables: context, title, title_line, content_text, structured_text, object_type,
+  # object_subtype, table_summary, table_columns, row_text, entity_type, canonical_identifier,
+  # canonical_name, description, attributes_text.
+  - ruleset_key: index_representations
+    version: 2   # v2: drawing_view (sheet sub-drawings) + residual-safe stamp/image types
+    description: Text representations embedded into the text collection
+    rules:
+      - id: skip_boilerplate
+        priority: 1
+        when: {field: is_boilerplate, eq: true}
+        then: {skip: true}
+        stop: true
+      - id: skip_cells_and_furniture
+        priority: 2
+        when: {field: object_type, in: [table_cell, page_header, page_footer, page_number, logo, stamp,
+                                         stamp_or_signature, image_graphic]}
+        then: {skip: true}
+        stop: true
+      - id: text_objects
+        priority: 10
+        when:
+          field: object_type
+          in: [paragraph, text_block, text, requirement, note, warning, caution, instruction, specification,
+               abbreviation, legend_entry, list_item, clause, material, bom_item, formula, calculation,
+               document_reference, standard_reference, revision, callout, scope_note]
+        then: {representation: "{object_type}", source_type: text, min_chars: 8,
+               template: "{context}\n{title_line}{content_text}"}
+      - id: headings
+        priority: 11
+        when: {field: object_type, in: [heading, section, subsection, section_header, title]}
+        then: {representation: heading, source_type: text, min_chars: 3,
+               template: "{context}\nHeading: {title_line}{content_text}"}
+      - id: table_summary
+        priority: 20
+        when: {field: object_type, in: [table, computational_table, legend, index, revision_table, ref_dwg_table]}
+        then: {representation: table_summary, source_type: structured, min_chars: 3,
+               template: "{context}\nTable: {title}\n{table_summary}\nColumns: {table_columns}\n{content_text}"}
+      - id: table_rows
+        priority: 21
+        when: {field: object_type, in: [table, computational_table, legend, index, revision_table, ref_dwg_table]}
+        then: {representation: table_row, source_type: structured, expand: table_rows, min_chars: 3,
+               template: "{context}\nTable {title} - row: {row_text}"}
+      - id: title_block
+        priority: 30
+        when: {field: object_type, in: [title_block, document_metadata]}
+        then: {representation: title_block, source_type: structured, min_chars: 3,
+               template: "{context}\nTitle block: {title_line}{structured_text}\n{content_text}"}
+      - id: datasheet
+        priority: 31
+        when: {field: object_type, in: [datasheet, datasheet_field, datasheet_section, key_value]}
+        then: {representation: datasheet, source_type: structured, min_chars: 3,
+               template: "{context}\nDatasheet: {title_line}{content_text}\n{structured_text}"}
+      - id: diagram_summary
+        priority: 40
+        when: {field: object_type, in: [diagram, figure, schematic, pid, layout, assembly_drawing, diagram_subregion,
+                                         electrical_circuit, wiring_diagram, view, drawing_view]}
+        then: {representation: diagram_summary, source_type: visual_text, min_chars: 8,
+               template: "{context}\nDiagram ({object_subtype}): {title_line}{content_text}\n{structured_text}"}
+      - id: diagram_component
+        priority: 41
+        when: {field: object_type, in: [diagram_component, equipment, component, instrument, valve, connector,
+                                         terminal, pipeline, circuit, connection, signal, flow]}
+        then: {representation: diagram_component, source_type: visual_text, min_chars: 2,
+               template: "{context}\n{object_type} {object_subtype}: {title_line}{content_text}\n{structured_text}"}
+      - id: other_text_fallback
+        priority: 90
+        fallback: true
+        when: {field: text_chars, gte: 30}
+        then: {representation: text, source_type: text, min_chars: 30,
+               template: "{context}\n{title_line}{content_text}"}
+      - id: entity_summary
+        priority: 100
+        when: {all: [{field: source, eq: entity}, {field: entity_type, exists: true}]}
+        then: {representation: entity, source_type: structured, min_chars: 2,
+               template: "{context}\n{entity_type} {canonical_identifier}: {canonical_name}. {description} {attributes_text}"}
+
+  # Identifier patterns (document numbers, tags, standards). Used by toc_enrich (key terms) and the query
+  # layer (identifier extraction). Each rule: then.pattern (regex), then.kind, optional then.flags ("i").
+  - ruleset_key: identifier_patterns
+    version: 1
+    description: Regex patterns for engineering identifiers
+    rules:
+      - id: project_doc_number
+        then: {kind: doc_number, pattern: "\\b[A-Z]\\d{3}-\\d{3}-\\d{2}-\\d{2}-(?:[A-Z]{2,3}-)?\\d{3,6}(?:-\\d{1,3})?\\b"}
+      - id: short_doc_number
+        then: {kind: doc_number, pattern: "\\b\\d-\\d{2}-\\d{4}\\b"}
+      - id: standard
+        then: {kind: standard, flags: "i",
+               pattern: "\\b(?:API|ASME|ANSI|IS|BS|EN|ISO|IEC|NFPA|OISD|ASTM|DIN|IEEE|UL|NACE|MSS)\\s*[-:]?\\s*(?:STD\\.?\\s*)?[A-Z]?\\d+[A-Z]?(?:[.-]\\d+)*\\b"}
+      - id: equipment_tag
+        then: {kind: tag, pattern: "\\b\\d{2,3}-[A-Z]{1,5}-\\d{3,5}[A-Z]?\\b"}
+      - id: short_tag
+        then: {kind: tag, pattern: "\\b[A-Z]{1,4}-\\d{2,5}[A-Z]?\\b"}
+
+  # Words never used as key terms / search keywords. Union of all rules' `words`.
+  - ruleset_key: search_stopwords
+    version: 1
+    description: Generic stopwords for keyword extraction (query + key term mining)
+    rules:
+      - id: english
+        then:
+          words: [a, an, the, and, or, not, no, nor, of, in, on, at, to, for, from, by, with, without, within, into,
+                  onto, over, under, as, is, are, was, were, be, been, being, am, it, its, this, that, these,
+                  those, there, here, which, who, whom, whose, what, when, where, why, how, all, any, each,
+                  every, some, such, than, then, so, if, else, but, also, only, other, same, more, most, less,
+                  can, could, shall, should, will, would, may, might, must, do, does, did, done, have, has,
+                  had, i, we, you, he, she, they, me, us, them, my, our, your, their, about, above, below,
+                  between, after, before, during, per, via, etc, ie, eg, upto, up, out, off, one, two, three,
+                  please, tell, give, show, find, list, many, much, me]
+      - id: question_words
+        then:
+          words: [question, answer, mentioned, mention, mentions, document, documents, say, says, said,
+                  regarding, related, relating, information, details, detail, describe, explain, specify,
+                  specified, specifies, required, need, needed, contain, contains, containing]
+
+  - ruleset_key: toc_enrich_stopwords
+    version: 1
+    description: Boilerplate words ignored when mining frequent key terms for TOC nodes
+    rules:
+      - id: page_furniture
+        then:
+          words: [page, pages, rev, revision, date, sheet, sheets, sht, drawn, checked, approved, scale, nts,
+                  title, client, project, owner, contractor, prepared, reviewed, issued, issue, description,
+                  remarks, note, notes, total, refer, reference, see, sl, srl, nos, item, unit, units, typ,
+                  copyright, property, confidential, reproduced, disclosed, permission, written, prior]

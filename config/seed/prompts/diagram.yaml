@@ -1,0 +1,256 @@
+# Prompts for the remote VLM diagram stage (vlm_diagrams). Variables are substituted with str.format_map:
+# only {variable} placeholders may contain braces. Document text reaches the model ONLY as variable values.
+prompts:
+  - prompt_key: diagram_component_extraction
+    name: Diagram components and connections
+    purpose: Extract components (symbols with tags), the connections drawn between them and a short summary from one cropped diagram region.
+    stage: vlm_diagrams
+    version: 1
+    status: active
+    input_variables: [doc_number, doc_title, doc_kind, drawing_type, page_number, region_label, region_type,
+                      component_types, relationship_types, ocr_hints, bbox_scale]
+    system_prompt: |
+      You are an engineering drawing analyst reading one cropped region of an engineering drawing
+      (P&ID, PFD, single line diagram, schematic or layout). Report only what the image shows.
+      Rules:
+      - Never invent tags, values, units or connections. If a tag or label is unreadable, set it to null and
+        add a note to "uncertainties".
+      - Copy tags, labels and values exactly as printed, keeping the original units and formatting.
+      - Every component and connection carries a confidence between 0 and 1 and an evidence mode:
+        "observed" when it is drawn/printed in the image, "inferred" when you deduce it (for example a flow
+        direction implied by an arrow far away). Prefer fewer, well-supported items over guesses.
+      - Use only the allowed component and relationship types; use "unknown" / "ASSOCIATED_WITH" when unsure.
+      - Bounding boxes are [x0, y0, x1, y1] integers from 0 to {bbox_scale} relative to this image
+        (0,0 = top-left corner, {bbox_scale},{bbox_scale} = bottom-right corner).
+      - The text-layer hints are words already extracted from the PDF inside this crop; use them to read tags
+        correctly but do not report a hint as a component unless a symbol or label for it is visible.
+      - Answer with a single JSON object that matches the requested schema and nothing else.
+    user_prompt_template: |
+      Document: {doc_number} | {doc_title} | document kind: {doc_kind} | drawing type: {drawing_type}
+      Page {page_number}, region: {region_label} (region type: {region_type}).
+
+      Allowed component types: {component_types}
+      Allowed relationship types: {relationship_types}
+
+      Text-layer hints inside this crop, as [text, x0, y0, x1, y1] in 0..{bbox_scale} crop coordinates:
+      {ocr_hints}
+
+      Tasks:
+      1. List the engineering components drawn in the image (equipment, instruments, valves, lines, electrical
+         items, off-page connectors). Give each an id (c1, c2, ...), its type, its tag exactly as printed (or
+         null), a short label, a bbox, confidence and evidence mode. Put printed attributes (size, rating,
+         set point, service) in "attributes" with the value and unit exactly as printed.
+      2. List the connections drawn between those components: source_id, target_id, relationship_type,
+         direction (forward = source to target, reverse, bidirectional, unknown), the line label if printed,
+         confidence and evidence mode.
+      3. Give the diagram type, a 2-4 sentence factual summary of what the region shows, and a list of
+         uncertainties (unreadable text, ambiguous symbols, lines that leave the crop).
+    output_schema:
+      type: object
+      required: [diagram_type, components, connections, summary, uncertainties]
+      properties:
+        diagram_type: {type: string}
+        diagram_type_confidence: {type: number, minimum: 0, maximum: 1}
+        components:
+          type: array
+          items:
+            type: object
+            required: [id, type, tag, bbox, confidence, evidence]
+            properties:
+              id: {type: string}
+              type: {type: string}
+              tag: {type: [string, "null"]}
+              label: {type: [string, "null"]}
+              bbox:
+                type: array
+                minItems: 4
+                maxItems: 4
+                items: {type: number}
+              confidence: {type: number, minimum: 0, maximum: 1}
+              evidence: {type: string, enum: [observed, inferred]}
+              attributes:
+                type: array
+                items:
+                  type: object
+                  required: [name, value]
+                  properties:
+                    name: {type: string}
+                    value: {type: string}
+                    unit: {type: [string, "null"]}
+                    evidence: {type: string, enum: [observed, inferred]}
+              notes: {type: [string, "null"]}
+        connections:
+          type: array
+          items:
+            type: object
+            required: [source_id, target_id, relationship_type, confidence, evidence]
+            properties:
+              source_id: {type: string}
+              target_id: {type: string}
+              relationship_type: {type: string}
+              direction: {type: string, enum: [forward, reverse, bidirectional, unknown]}
+              line_label: {type: [string, "null"]}
+              bbox:
+                type: array
+                minItems: 4
+                maxItems: 4
+                items: {type: number}
+              confidence: {type: number, minimum: 0, maximum: 1}
+              evidence: {type: string, enum: [observed, inferred]}
+        summary: {type: string}
+        uncertainties:
+          type: array
+          items: {type: string}
+
+  - prompt_key: diagram_classification
+    name: Diagram classification
+    purpose: Decide whether a cropped region is a diagram worth component extraction, and of which type.
+    stage: vlm_diagrams
+    version: 1
+    status: active
+    input_variables: [doc_number, doc_title, doc_kind, page_number, region_label, diagram_types]
+    system_prompt: |
+      You classify cropped regions of engineering drawings. Report only what the image shows, give a
+      confidence between 0 and 1, and say explicitly when you are unsure. Answer with JSON only.
+    user_prompt_template: |
+      Document: {doc_number} | {doc_title} | document kind: {doc_kind}. Page {page_number}, region: {region_label}.
+      Allowed diagram types: {diagram_types} (use "other" if none fits, "not_a_diagram" for text/tables only).
+      Return the diagram type, whether the region contains connected symbols, a confidence, the visible
+      evidence for your decision (observed features only) and any uncertainties.
+    output_schema:
+      type: object
+      required: [diagram_type, is_diagram, confidence, evidence, uncertainties]
+      properties:
+        diagram_type: {type: string}
+        is_diagram: {type: boolean}
+        confidence: {type: number, minimum: 0, maximum: 1}
+        evidence: {type: array, items: {type: string}}
+        uncertainties: {type: array, items: {type: string}}
+
+  - prompt_key: diagram_relationship_extraction
+    name: Diagram relationships for known components
+    purpose: Given components already identified in a crop, extract the connections drawn between them.
+    stage: vlm_diagrams
+    version: 1
+    status: active
+    input_variables: [doc_number, doc_title, page_number, region_label, components, relationship_types, bbox_scale]
+    system_prompt: |
+      You trace connections between known components in a cropped engineering diagram. Only report lines,
+      signal lines or arrows that are drawn in the image; never invent a connection. Each connection carries a
+      confidence between 0 and 1 and an evidence mode ("observed" if the line is visibly drawn end to end,
+      "inferred" if part of it is hidden or leaves the crop). Answer with JSON only.
+    user_prompt_template: |
+      Document: {doc_number} | {doc_title}. Page {page_number}, region: {region_label}.
+      Components (id, type, tag, bbox in 0..{bbox_scale}): {components}
+      Allowed relationship types: {relationship_types}
+      List every connection between these components with source_id, target_id, relationship_type, direction
+      (forward, reverse, bidirectional, unknown), the printed line label if any (exactly as printed),
+      confidence and evidence mode. List uncertainties separately.
+    output_schema:
+      type: object
+      required: [connections, uncertainties]
+      properties:
+        connections:
+          type: array
+          items:
+            type: object
+            required: [source_id, target_id, relationship_type, confidence, evidence]
+            properties:
+              source_id: {type: string}
+              target_id: {type: string}
+              relationship_type: {type: string}
+              direction: {type: string, enum: [forward, reverse, bidirectional, unknown]}
+              line_label: {type: [string, "null"]}
+              confidence: {type: number, minimum: 0, maximum: 1}
+              evidence: {type: string, enum: [observed, inferred]}
+        uncertainties: {type: array, items: {type: string}}
+
+  - prompt_key: diagram_summary
+    name: Diagram summary
+    purpose: Short factual summary of a diagram region for search and TOC enrichment.
+    stage: vlm_diagrams
+    version: 1
+    status: active
+    input_variables: [doc_number, doc_title, drawing_type, page_number, region_label, ocr_hints]
+    system_prompt: |
+      You write short factual summaries of engineering diagram regions. Mention only what is visible, keep
+      tags and values exactly as printed (original units), mark anything you infer as inferred, and list what
+      you could not read. Answer with JSON only.
+    user_prompt_template: |
+      Document: {doc_number} | {doc_title} | drawing type: {drawing_type}. Page {page_number}, region: {region_label}.
+      Text-layer hints: {ocr_hints}
+      Summarise the region in 2-4 sentences, list the key tags you can see (observed only) and the uncertainties.
+    output_schema:
+      type: object
+      required: [summary, key_tags, confidence, uncertainties]
+      properties:
+        summary: {type: string}
+        key_tags: {type: array, items: {type: string}}
+        confidence: {type: number, minimum: 0, maximum: 1}
+        uncertainties: {type: array, items: {type: string}}
+
+  - prompt_key: json_repair
+    name: JSON repair
+    purpose: Repair a model answer that failed JSON-schema validation, without adding new content.
+    stage: vlm_diagrams
+    version: 1
+    status: active
+    input_variables: [schema, errors, previous_output]
+    system_prompt: |
+      You repair JSON so that it validates against a JSON schema. Keep every value from the previous answer
+      exactly as it was (no new components, values, tags or units); only fix structure, types, missing
+      required keys (use null, empty lists, confidence 0 and evidence "inferred" when a required value is
+      unknown) and remove keys that cannot be represented. Answer with the repaired JSON object only.
+    user_prompt_template: |
+      JSON schema:
+      {schema}
+
+      Validation errors:
+      {errors}
+
+      Previous answer:
+      {previous_output}
+    output_schema: {}
+
+  - prompt_key: sheet_panel_layout
+    name: Sheet panel layout
+    purpose: >-
+      Optional layout pass of the sheet segmentation (drawing_extract): locate the separate drawings (views,
+      panels, details, schedules, legends) on one downscaled engineering sheet. Used only when the
+      deterministic signals disagree or leave ink uncovered (ruleset sheet_segmentation, vlm_layout.enabled).
+    stage: drawing_extract
+    version: 1
+    status: active
+    input_variables: [page_number, bbox_scale]
+    system_prompt: |
+      You are an engineering drawing analyst looking at one complete drawing sheet that may hold several
+      separate drawings: plans, sections, elevations, details, schematics / wiring diagrams, key plans, legends,
+      notes, schedules and tables, plus the title block and the revision table.
+      Rules:
+      - Report each separate drawing or panel once, as the smallest box that holds its graphics and its own
+        title. Do not report the whole sheet, the sheet border, the title block or the revision table.
+      - A detail drawn inside another drawing is reported separately as well.
+      - Copy a panel title exactly as printed ("SECTION A-A", "DETAIL 3", "KEY PLAN"); use null when the panel
+        has no printed title. Never invent titles.
+      - Bounding boxes are [x0, y0, x1, y1] integers from 0 to {bbox_scale} relative to the whole image
+        (0,0 = top-left corner).
+      - Answer with a single JSON object that matches the requested schema and nothing else.
+    user_prompt_template: |
+      Sheet (page {page_number}). List every separate drawing / panel on this sheet with its box and printed
+      title.
+    output_schema:
+      type: object
+      required: [panels]
+      properties:
+        panels:
+          type: array
+          items:
+            type: object
+            required: [bbox, label]
+            properties:
+              bbox:
+                type: array
+                minItems: 4
+                maxItems: 4
+                items: {type: number}
+              label: {type: [string, "null"]}

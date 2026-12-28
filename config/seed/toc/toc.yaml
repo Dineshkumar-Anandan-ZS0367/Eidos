@@ -1,0 +1,367 @@
+# TOC backbone configuration (stages toc / toc_assign - src/eidos/toc).
+# Everything domain-ish (vocabularies, regexes, thresholds) lives here; the Python code only implements the
+# generic algorithms. Profile "generic" settings toc.* override keys of the same name in `toc_params`.
+
+taxonomies:
+  doc_kind:
+    - {key: pid, label: P&ID, description: "Piping and instrumentation diagram"}
+    - {key: pfd, label: Process flow diagram}
+    - {key: sld, label: Single line diagram}
+    - {key: layout, label: Layout drawing}
+    - {key: plot_plan, label: Plot plan}
+    - {key: ga, label: General arrangement drawing}
+    - {key: civil_detail, label: Civil / structural detail drawing}
+    - {key: schematic, label: Schematic / wiring diagram}
+    - {key: standard_drawing, label: Standard drawing, description: "Standard drawings (e.g. EIL 7-xx-xxxx)"}
+    - {key: drawing, label: Drawing (other)}
+    - {key: datasheet, label: Data sheet}
+    - {key: specification, label: Standard specification, description: "Standard specifications (e.g. EIL 6-xx-xxxx)"}
+    - {key: job_spec, label: Job specification}
+    - {key: itp, label: Inspection and test plan}
+    - {key: scope_of_work, label: Scope of work}
+    - {key: list, label: List / index, description: "List of drawings, document lists, schedules"}
+    - {key: format, label: Format / proforma, description: "Standard formats (e.g. EIL 3-xx-xxxx)"}
+    - {key: commercial, label: Commercial / bidding document}
+    - {key: calculation, label: Calculation}
+    - {key: report, label: Report}
+    - {key: toc, label: Table of contents}
+    - {key: cover, label: Cover / front matter}
+    - {key: other, label: Other document}
+
+  toc_section:
+    - {key: front_matter, label: Front matter, order: 0}
+    - {key: commercial, label: Commercial / bidding documents, order: 10}
+    - {key: job_specifications, label: Scope of work & job specifications, order: 20}
+    - {key: standard_specifications, label: Standard specifications, order: 30}
+    - {key: inspection_test_plans, label: Inspection & test plans, order: 40}
+    - {key: drawings, label: Drawings, order: 50}
+    - {key: standard_drawings, label: Standard drawings, order: 60}
+    - {key: datasheets, label: Data sheets, order: 70}
+    - {key: lists, label: Lists & indexes, order: 80}
+    - {key: other, label: Other documents, order: 99}
+
+  discipline:
+    - {key: process, label: Process}
+    - {key: piping, label: Piping}
+    - {key: mechanical, label: Mechanical / static & rotating equipment}
+    - {key: instrumentation, label: Instrumentation & control}
+    - {key: electrical, label: Electrical}
+    - {key: civil_structural, label: Civil & structural}
+    - {key: hvac, label: HVAC}
+    - {key: safety, label: Fire & safety}
+    - {key: quality, label: Quality / inspection}
+    - {key: general, label: General}
+
+rulesets:
+  # ------------------------------------------------------------------------------------------------------
+  # Tunables of the TOC algorithms. All matching rules are merged in priority order; profile.toc.<key>
+  # overrides a value here.
+  - ruleset_key: toc_params
+    version: 1
+    description: Parameters of the TOC detection / parsing / range / verification algorithms
+    rules:
+      - id: defaults
+        priority: 1
+        when: null
+        then:
+          max_toc_scan_pages: 60            # look for printed TOC pages within the first N pages
+          verify_title_min_score: 70        # rapidfuzz partial_ratio to accept a title on the start page
+          use_docling: true                 # second, independent parser (Docling Serve table structure)
+          docling_health_check: true        # skip Docling quickly when the service is down
+          docling_max_pages_per_request: 20 # profile docling.max_pages_per_request wins when set
+          detect_min_weight: 3              # sum of toc_detection rule weights for a page to be a TOC page
+          detect_continuation_rules: [column_header, family_toc]  # enough for a page right after a TOC page
+          detect_head_chars: 2500           # detection rules see the first N chars as "head_text"
+          detect_extend_beyond_window: true # a TOC run that reaches the window end keeps growing
+          min_entries_per_run: 2            # a TOC run that yields fewer entries is ignored
+          min_forward_share: 0.5            # share of entries that must start after the TOC pages
+          line_y_tol_factor: 0.5            # words with y-centres closer than factor*median height share a line
+          header_min_columns: 2             # header row: at least N recognised column labels ...
+          header_required_columns: [page]   # ... including these
+          header_span_max_words: 4          # max words in one header label
+          header_gap_factor: 2.5            # words further apart than factor*height are separate labels
+          header_continuation_regex: '^(?:no\.?|nos\.?|number|num\.?)$'   # 2nd line of a wrapped header label
+          band_slack_factor: 0.6            # column band starts slack*height left of the header label
+          page_value_regex: '^\D{0,3}?(?P<page>\d{1,6})\D{0,3}$'
+          doc_number_start_regex: '^[A-Z0-9]{1,8}[-/.][A-Z0-9]'
+          continuation_chars: "-/_."
+          revision_strip_regex: '^(?:rev(?:ision)?\.?\s*(?:no\.?)?\s*[:.]?\s*)'
+          ignore_line_regexes:
+            - '^\s*page\s*\d+\s*(?:of|/)\s*\d+\s*$'
+            - '^\s*click\s+on\s+(?:the\s+)?document\s+title'
+            - '^\s*table\s+of\s+contents\s*$'
+          strip_phrase_regexes:             # removed from TOC rows (stamps sharing a y-line with a row)
+            - '\bpage\s*\d+\s*(?:of|/)\s*\d+\b'
+          link_min_overlap: 0.5             # share of the link height that must overlap the entry rows
+          reconcile_doc_min_score: 92       # fuzzy doc-number match between the two parsers
+          reconcile_title_min_score: 85     # title agreement between the two parsers
+          confidence:
+            both_agree: 0.95
+            both_conflict: 0.7
+            geometric_only: 0.75
+            docling_only: 0.65
+            link_bonus: 0.05
+            derived_identifier: 0.6
+            derived_counter: 0.45
+            derived_none: 0.3
+          verify_doc_number_min_score: 92   # partial_ratio of the compact doc number on the compact page text
+          verify_neighbour_offsets: [-1, 1] # TOC start pages are often off by one: check neighbours
+          verify_title_min_len: 4
+          verify_text_max_chars: 60000
+          front_matter_section: front_matter
+          default_section: other
+          labels:
+            toc: Table of Contents
+            cover: Cover / front matter
+            unlisted: Unlisted pages
+            untitled: "Unidentified pages {start}-{end}"
+          derived:
+            title_block_region: {x0: 0.5, y0: 0.6, x1: 1.0, y1: 1.0}
+            header_region: {x0: 0.0, y0: 0.0, x1: 1.0, y1: 0.2}
+            ident_min_score: 92
+            title_max_len: 160
+          # page_sections (toc_assign / toc_refine): membership status from the node's verification status
+          page_sections:
+            status_map: {accepted: confirmed, corrected: confirmed, unverified: provisional, needs_review: provisional, rejected: rejected}
+          # toc_refine (57): subsections INSIDE documents. Printed-TOC / derived documents are never re-parented;
+          # nested / heading nodes hang below them (node_type subsection) with page_sections role nested / derived.
+          refine:
+            max_depth: 3                    # subsection levels below a document; deeper entries are folded away
+            skip_doc_kinds: [toc, cover]    # front matter / the master TOC itself
+            min_document_pages: 1
+            toc_entry_object_types: [toc_entry]   # Docling contents lines -> MAPS_TO_SECTION
+            map_min_score: 85               # fuzzy title score to map a TOC-entry / heading object onto a node
+            nested:
+              enabled: true
+              scan_pages: 6                 # contents pages are looked for in the first N pages of each document
+              skip_page_families: [drawing] # page families never scanned for a contents page
+              detection_ruleset: toc_nested_detection   # weights (detect.page_weight), same contract as toc_detection
+              columns_ruleset: toc_nested_columns       # header labels, tried before toc_columns
+              detect_min_weight: 3
+              detect_continuation_rules: [column_header, numbered_entries]
+              min_entries: 2
+              min_resolved_share: 0.5       # share of entries whose page resolves inside the document
+              page_bases: [printed_label, document_relative, pack]   # how a printed page number maps to a file page
+              label_number_regex: '(?P<n>\d{1,5})'
+              number_regex: '^(?P<num>\d{1,3}(?:\.\d{1,3})*)\.?$'    # clause number -> level (2.2.1 = 3)
+              strip_zero_components: true   # "2.0" is level 1
+              line_regexes:                 # header-less contents pages (dot leaders); first match wins
+                - '^\s*(?P<number>\d{1,3}(?:\.\d{1,3})*\.?)\s+(?P<title>\S.*?)(?:\s*[.·…_]{2,}\s*|\s+)(?P<page>\d{1,4})\s*$'
+                - '^\s*(?P<title>(?:annex(?:ure)?|appendix|attachment|schedule)\b.*?)(?:\s*[.·…_]{2,}\s*|\s+)(?P<page>\d{1,4})\s*$'
+              title_strip_regex: '[\s.·…_]{2,}$'
+              confidence: 0.8
+              confidence_unverified: 0.6
+              params:                       # overrides of the keys above for the geometric parser
+                header_min_columns: 2
+                header_required_columns: [page]
+                detect_head_chars: 2500
+            headings:
+              enabled: true
+              object_types: [heading]       # Docling heading objects (structured_content.level / section_path)
+              skip_subtypes: [title]
+              skip_section_kinds: [contents]   # the contents heading itself is not a subsection
+              min_level: 1
+              min_headings: 2               # fewer headings in a document -> no heading-derived subsections
+              confidence: 0.55
+
+  # ------------------------------------------------------------------------------------------------------
+  # Printed TOC page detection. ALL matching rules count; a page is a TOC page when the sum of `weight`
+  # >= toc_params.detect_min_weight. Data: {text, head_text, page_family, page_number}; text = page words
+  # clustered into visual lines (reading order by y), full_text when no words are available.
+  - ruleset_key: toc_detection
+    version: 1
+    description: Signals that a page is a printed table of contents / document index
+    rules:
+      - {id: family_toc, when: {field: page_family, in: [toc]}, then: {weight: 3}}
+      - {id: title_toc, when: {field: head_text, regex: '\b(?:table\s+of\s+contents?|index\s+of\s+documents|list\s+of\s+(?:enclosed\s+)?documents|document\s+index)\b', flags: i}, then: {weight: 3}}
+      - {id: title_contents_alone, when: {field: head_text, regex: '^\s*(?:contents|index)\s*$', flags: im}, then: {weight: 2}}
+      - {id: click_hint, when: {field: head_text, regex: 'click\s+on\s+(?:the\s+)?document\s+title', flags: i}, then: {weight: 1}}
+      # the three column labels on ONE visual line (detection text = words clustered into lines)
+      - id: column_header
+        when: {field: head_text, regex: '\b(?:document|doc\.?|drawing|dwg\.?)\s*(?:no\.?|number)\b[^\n]*\b(?:title|description)\b[^\n]*\b(?:page|sheet)\b', flags: i}
+        then: {weight: 2}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Nested contents pages INSIDE a document (toc_refine). Same contract as toc_detection; data: {text,
+  # head_text, page_family, page_number}. Weights sum >= toc_params.refine.nested.detect_min_weight.
+  - ruleset_key: toc_nested_detection
+    version: 1
+    description: Signals that a page inside a document is that document's own contents / index page
+    rules:
+      - {id: contents_title, when: {field: head_text, regex: '^\s*(?:table\s+of\s+)?contents?\s*$|^\s*index\s*$', flags: im}, then: {weight: 3}}
+      - {id: contents_title_inline, when: {field: head_text, regex: '\btable\s+of\s+contents\b', flags: i}, then: {weight: 3}}
+      - id: column_header
+        when: {field: head_text, regex: '\b(?:clause|section|sl\.?\s*no|s\.?\s*no|para(?:graph)?|item)\b[^\n]*\b(?:title|description|subject|contents?|particulars|heading)\b[^\n]*\b(?:page|pg)\b', flags: i}
+        then: {weight: 2}
+      - id: numbered_entries   # three "2.1 TITLE ..... 5" lines in the head of the page
+        when: {field: head_text, regex: '(?:^[ \t]*\d{1,3}(?:\.\d{1,3})*\.?[ \t]+[A-Za-z][^\n]*?[ \t.]\d{1,4}[ \t]*$[\s\S]*?){3}', flags: m}
+        then: {weight: 2}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Header labels of nested contents tables (tried before toc_columns; the clause number uses the doc_number
+  # column role of the shared parser).
+  - ruleset_key: toc_nested_columns
+    version: 1
+    description: Nested contents table header label -> column role
+    rules:
+      - {id: clause_number, priority: 1, when: {field: text, regex: '^(?:clause|section|para(?:graph)?|chapter)(?:\s*no\.?)?$', flags: i}, then: {column: doc_number}}
+      - {id: heading_title, priority: 2, when: {field: text, regex: '^(?:heading|contents?|subject)$', flags: i}, then: {column: title}}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Column header synonyms (both parsers). Data: {text} = one header label. First match wins.
+  # Columns: doc_number | revision | title | page | serial (serial is recognised but not used).
+  - ruleset_key: toc_columns
+    version: 1
+    description: TOC table header label -> column role
+    rules:
+      - {id: doc_number, priority: 10, when: {field: text, regex: '^(?:document|doc\.?|drawing|dwg\.?|drg\.?|specification|spec\.?)\s*(?:no\.?|nos\.?|number|num\.?|#|id|ref\.?)$', flags: i}, then: {column: doc_number}}
+      - {id: revision, priority: 20, when: {field: text, regex: '^(?:rev\.?|revision|rev\.?\s*no\.?|issue)$', flags: i}, then: {column: revision}}
+      - {id: title, priority: 30, when: {field: text, regex: '^(?:document\s+|drawing\s+)?(?:title|description|name|subject|particulars)$', flags: i}, then: {column: title}}
+      - {id: page, priority: 40, when: {field: text, regex: '^(?:page|pg\.?|sheet|start\s+page)\s*(?:no\.?|nos\.?|number)?$', flags: i}, then: {column: page}}
+      - {id: serial, priority: 50, when: {field: text, regex: '^(?:s\.?\s*no\.?|sl\.?\s*no\.?|sr\.?\s*no\.?|item(?:\s+no\.?)?)$', flags: i}, then: {column: serial}}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Entry flags. ALL matching rules apply: metadata[flag] = true; strip_regex is removed from the title
+  # before title_normalized is computed. Data: {title, doc_number, revision}.
+  - ruleset_key: toc_entry_flags
+    version: 1
+    description: Flags on TOC entries ("(Deleted)" ...) - entries are kept, never dropped
+    rules:
+      - id: deleted_title
+        when: {field: title, regex: '^\s*[\(\[]\s*deleted\s*[\)\]]', flags: i}
+        then: {flag: deleted, strip_regex: '^\s*[\(\[]\s*deleted\s*[\)\]]\s*[-:]?\s*'}
+      - id: deleted_revision
+        when: {field: revision, regex: '^\s*(?:deleted|del\.?)\s*$', flags: i}
+        then: {flag: deleted}
+      - id: not_used
+        when: {field: title, regex: '^\s*[\(\[]?\s*(?:not\s+used|void|intentionally\s+left\s+blank)\s*[\)\]]?', flags: i}
+        then: {flag: not_used}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Document kind + discipline. ALL rules are evaluated in priority order; the first output carrying
+  # doc_kind wins, the first output carrying discipline wins (independently).
+  # Data: {doc_number, doc_number_normalized, title, revision}.
+  - ruleset_key: toc_doc_kind
+    version: 1
+    description: doc_kind / discipline of a TOC entry from doc number families and title keywords
+    rules:
+      # --- specific title phrases (beat number families)
+      - {id: t_itp, priority: 10, when: {field: title, regex: '\bI\.?T\.?P\b|inspection\s*(?:and|&)\s*test(?:ing)?\s+plan|quality\s+assurance\s+plan', flags: i}, then: {doc_kind: itp, discipline: quality}}
+      - {id: t_pid, priority: 10, when: {field: title, regex: '\bP\s*&\s*I\.?\s*D|piping\s*(?:and|&)\s*instrument(?:ation)?\s+diagram', flags: i}, then: {doc_kind: pid, discipline: process}}
+      - {id: t_pfd, priority: 10, when: {field: title, regex: '\bP\.?F\.?D\b|process\s+flow\s+diagram', flags: i}, then: {doc_kind: pfd, discipline: process}}
+      - {id: t_sld, priority: 10, when: {field: title, regex: '\bS\.?L\.?D\b|single\s+line\s+diagram', flags: i}, then: {doc_kind: sld, discipline: electrical}}
+      - {id: t_datasheet, priority: 11, when: {field: title, regex: 'data\s*-?\s*sheet', flags: i}, then: {doc_kind: datasheet}}
+      - {id: t_list, priority: 12, when: {field: title, regex: '\blist\s+of\s+(?:drawings|documents|vendors|equipment|instruments)|\bdrawing\s+list\b|\bdocument\s+list\b', flags: i}, then: {doc_kind: list}}
+      - {id: t_scope, priority: 12, when: {field: title, regex: 'scope\s+of\s+(?:work|supply)', flags: i}, then: {doc_kind: scope_of_work}}
+      - {id: t_job_spec, priority: 12, when: {field: title, regex: 'job\s+specification', flags: i}, then: {doc_kind: job_spec}}
+      - {id: t_std_spec, priority: 13, when: {field: title, regex: 'standard\s+specification', flags: i}, then: {doc_kind: specification}}
+      - {id: t_std_drawing, priority: 13, when: {field: title, regex: 'standard\s+drawing', flags: i}, then: {doc_kind: standard_drawing}}
+      - {id: t_commercial, priority: 14, when: {field: title, regex: 'bidding\s+document|commercial|instructions?\s+to\s+bidders|general\s+conditions\s+of\s+contract|special\s+conditions\s+of\s+contract|price\s+schedule|bid\s+form', flags: i}, then: {doc_kind: commercial, discipline: general}}
+      - {id: t_plot_plan, priority: 15, when: {field: title, regex: 'plot\s+plan', flags: i}, then: {doc_kind: plot_plan}}
+      - {id: t_ga, priority: 15, when: {field: title, regex: '\bG\.?\s?A\.?\s+(?:drawing|of|for)\b|general\s+arrangement', flags: i}, then: {doc_kind: ga}}
+      - {id: t_layout, priority: 16, when: {field: title, regex: '\blayout\b', flags: i}, then: {doc_kind: layout}}
+      - {id: t_civil_detail, priority: 17, when: {field: title, regex: '\b(?:foundation|rcc|structural)\s+(?:detail|drawing)s?\b', flags: i}, then: {doc_kind: civil_detail, discipline: civil_structural}}
+      - {id: t_schematic, priority: 17, when: {field: title, regex: '\b(?:schematic|wiring|loop)\s+diagram', flags: i}, then: {doc_kind: schematic}}
+      - {id: t_calculation, priority: 18, when: {field: title, regex: '\bcalculations?\b', flags: i}, then: {doc_kind: calculation}}
+      - {id: t_specification, priority: 19, when: {field: title, regex: '\bspecification\b', flags: i}, then: {doc_kind: specification}}
+      # --- document number families
+      - {id: n_datasheet, priority: 20, when: {field: doc_number_normalized, regex: '^[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-DS-'}, then: {doc_kind: datasheet}}
+      - {id: n_list, priority: 20, when: {field: doc_number_normalized, regex: '^[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-LL-'}, then: {doc_kind: list}}
+      - {id: n_job_spec, priority: 20, when: {field: doc_number_normalized, regex: '^[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-SP-'}, then: {doc_kind: job_spec}}
+      - {id: n_eil_std_spec, priority: 21, when: {field: doc_number_normalized, regex: '^6-\d{2}-\d{4}$'}, then: {doc_kind: specification}}
+      - {id: n_eil_std_drawing, priority: 21, when: {field: doc_number_normalized, regex: '^7-\d{2}-\d{4}$'}, then: {doc_kind: standard_drawing}}
+      - {id: n_eil_format, priority: 21, when: {field: doc_number_normalized, regex: '^3-\d{2}-\d{4}$'}, then: {doc_kind: format}}
+      - {id: n_project_drawing, priority: 25, when: {field: doc_number_normalized, regex: '^[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-\d{4,6}$'}, then: {doc_kind: drawing}}
+      # --- generic title words (last resort)
+      - {id: t_diagram, priority: 30, when: {field: title, regex: '\b(?:drawing|diagram|plan|elevation|section|isometric)s?\b', flags: i}, then: {doc_kind: drawing}}
+      # --- disciplines from title keywords
+      - {id: d_instrument, priority: 40, when: {field: title, regex: '\binstrument|\bcontrol\s+(?:valve|system)|\banalyser|\banalyzer|\btransmitter|\bDCS\b|\bPLC\b', flags: i}, then: {discipline: instrumentation}}
+      - {id: d_electrical, priority: 40, when: {field: title, regex: '\belectrical|\bcable|\bmotor|\btransformer|\bswitchgear|\blighting|\bearthing|\bsubstation', flags: i}, then: {discipline: electrical}}
+      - {id: d_piping, priority: 41, when: {field: title, regex: '\bpiping|\bpipe\b|\bvalves?\b|\bflanges?\b|\bgaskets?\b|\bstrainers?\b|\bfalme\b|\bflame\s+arrest', flags: i}, then: {discipline: piping}}
+      - {id: d_civil, priority: 41, when: {field: title, regex: '\bcivil|\bstructur|\bfoundation|\bbuilding|\broad|\bdrain|\bconcrete|\bsteel\s+structure', flags: i}, then: {discipline: civil_structural}}
+      - {id: d_hvac, priority: 41, when: {field: title, regex: '\bHVAC\b|\bventilation|\bair\s+condition', flags: i}, then: {discipline: hvac}}
+      - {id: d_safety, priority: 41, when: {field: title, regex: '\bfire\b|\bsafety|\bgas\s+detect|\bdeluge|\bsprinkler', flags: i}, then: {discipline: safety}}
+      - {id: d_mechanical, priority: 42, when: {field: title, regex: '\bpumps?\b|\bcompressors?\b|\bvessels?\b|\bexchangers?\b|\bheaters?\b|\btanks?\b|\bblowers?\b|\bmechanical|\bagitators?\b|\bcolumns?\b', flags: i}, then: {discipline: mechanical}}
+      - {id: d_process, priority: 43, when: {field: title, regex: '\bprocess\b|\bprocess\s+package|\bheat\s+and\s+material\s+balance', flags: i}, then: {discipline: process}}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Section of a TOC entry. First match wins. Data: {doc_kind, discipline, doc_number_normalized, title,
+  # printed_section}. Output section_key (taxonomy toc_section) or section_title (printed heading text).
+  - ruleset_key: toc_sections
+    version: 1
+    description: Grouping of TOC documents into sections
+    rules:
+      - {id: printed_heading, priority: 1, when: {field: printed_section, regex: '(?P<s>\S.*)'}, then: {section_title: "{s}"}, stop: true}
+      - {id: front_matter, priority: 5, when: {field: doc_kind, in: [toc, cover]}, then: {section_key: front_matter}, stop: true}
+      - {id: commercial, priority: 10, when: {field: doc_kind, in: [commercial]}, then: {section_key: commercial}, stop: true}
+      - {id: job_specs, priority: 20, when: {field: doc_kind, in: [scope_of_work, job_spec]}, then: {section_key: job_specifications}, stop: true}
+      - {id: std_specs, priority: 30, when: {field: doc_kind, in: [specification, format]}, then: {section_key: standard_specifications}, stop: true}
+      - {id: itps, priority: 40, when: {field: doc_kind, in: [itp]}, then: {section_key: inspection_test_plans}, stop: true}
+      - {id: std_drawings, priority: 50, when: {field: doc_kind, in: [standard_drawing]}, then: {section_key: standard_drawings}, stop: true}
+      - {id: drawings, priority: 55, when: {field: doc_kind, in: [pid, pfd, sld, layout, plot_plan, ga, civil_detail, schematic, drawing]}, then: {section_key: drawings}, stop: true}
+      - {id: datasheets, priority: 60, when: {field: doc_kind, in: [datasheet]}, then: {section_key: datasheets}, stop: true}
+      - {id: lists, priority: 70, when: {field: doc_kind, in: [list]}, then: {section_key: lists}, stop: true}
+      - {id: fallback, priority: 100, when: null, then: {section_key: other}}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Printed section headings inside the TOC table (a row with no doc number / page that matches here
+  # starts a new printed section). Data: {text}. First match wins.
+  - ruleset_key: toc_section_headings
+    version: 1
+    description: TOC rows that are section headings rather than documents
+    rules:
+      - {id: part_volume, when: {field: text, regex: '^\s*(?:part|volume|vol\.?|section|chapter)\s*[-:]?\s*(?:[IVX]+|\d+|[A-Z])\b', flags: i}, then: {heading: true}}
+
+  # ------------------------------------------------------------------------------------------------------
+  # Derived TOC (no printed TOC): page signals. Each rule is evaluated per page; groups from the regex
+  # fill `then`. signal: identifier | title | revision | counter | kind.
+  # Rules with then.multi = true must be a single {field, regex} condition: every match is used.
+  # Data: {text, header_text, title_block_text, page_family, long_side_pt, page_number}.
+  - ruleset_key: derived_toc
+    version: 1
+    description: Signals used to group pages into documents when there is no printed TOC
+    rules:
+      - id: tb_drawing_number
+        priority: 10
+        when: {field: title_block_text, regex: '(?:DRAWING|DRG|DWG)\.?\s*(?:NO|NUMBER)\.?\s*[:.]?\s*(?P<doc_number>[A-Z0-9]+(?:\s?[-/]\s?[A-Z0-9]+){2,})', flags: i}
+        then: {signal: identifier, doc_kind: drawing, strength: 0.9}
+      - id: spec_header
+        priority: 10
+        when: {field: header_text, regex: 'STANDARD\s+SPECIFICATION\s+No\.?\s*[:.]?\s*(?P<doc_number>\d{1,2}\s?-\s?\d{2}\s?-\s?\d{4})(?:\s*Rev(?:ision)?\.?\s*(?:No\.?)?\s*(?P<revision>[A-Z0-9]{1,3}))?', flags: i}
+        then: {signal: identifier, doc_kind: specification, revision: "{revision}", strength: 0.9}
+      - id: job_spec_header
+        priority: 10
+        when: {field: header_text, regex: 'JOB\s+SPECIFICATION\s+No\.?\s*[:.]?\s*(?P<doc_number>[A-Z0-9]+(?:\s?-\s?[A-Z0-9]+){2,})', flags: i}
+        then: {signal: identifier, doc_kind: job_spec, strength: 0.9}
+      - id: datasheet_header
+        priority: 10
+        when: {field: header_text, regex: 'DATA\s*SHEET\s+No\.?\s*[:.]?\s*(?P<doc_number>[A-Z0-9]+(?:\s?-\s?[A-Z0-9]+){2,})', flags: i}
+        then: {signal: identifier, doc_kind: datasheet, strength: 0.9}
+      - id: doc_no_label
+        priority: 15
+        when: {field: header_text, regex: '\b(?:DOCUMENT|DOC\.?)\s*NO\.?\s*[:.]?\s*(?P<doc_number>[A-Z0-9]+(?:\s?[-/]\s?[A-Z0-9]+){2,})', flags: i}
+        then: {signal: identifier, strength: 0.8}
+      - id: tb_project_number
+        priority: 20
+        when: {field: title_block_text, regex: '(?P<doc_number>\b[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-(?:[A-Z]{2}-)?\d{4,6}\b)'}
+        then: {signal: identifier, strength: 0.7}
+      - id: tb_title
+        priority: 30
+        when: {field: title_block_text, regex: '\bTITLE\s*[:.]?\s*(?P<title>[^\n]{4,160})', flags: i}
+        then: {signal: title}
+      - id: spec_title
+        priority: 31
+        when: {field: header_text, regex: '(?P<title>STANDARD\s+SPECIFICATION\s+FOR\s+[^\n]{3,140})', flags: i}
+        then: {signal: title}
+      - id: datasheet_title
+        priority: 32
+        when: {field: header_text, regex: '(?P<title>(?:PROCESS\s+|MECHANICAL\s+|INSTRUMENT\s+)?DATA\s*SHEET\s+FOR\s+[^\n]{3,140})', flags: i}
+        then: {signal: title}
+      - id: tb_revision
+        priority: 40
+        when: {field: title_block_text, regex: '\bREV(?:ISION)?\.?\s*(?:NO\.?)?\s*[:.]?\s*(?P<revision>[A-Z0-9]{1,2})\b', flags: i}
+        then: {signal: revision}
+      - id: page_counter
+        priority: 50
+        when: {field: text, regex: '\b(?:page|sheet)\s*(?P<n>\d{1,4})\s*(?:of|/)\s*(?P<total>\d{1,4})\b', flags: i}
+        then: {signal: counter, multi: true}

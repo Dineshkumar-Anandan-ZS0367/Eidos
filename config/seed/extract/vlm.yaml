@@ -1,0 +1,63 @@
+# Stage 60 (vlm_diagrams): which regions go to the remote VLM, how big crops are tiled, and how responses are
+# mapped to objects and graph edges. Evaluated per candidate region with data:
+#   {doc_kind, drawing_type, page_family, discipline, region_type, region_subtype, region_route, region_status,
+#    area_frac, text_layer}
+# Candidates: drawing_extract regions of `candidate_region_types` (views per sheet; the drawing area when no view
+# qualifies) and Docling `figure` regions with route `vlm_candidate` (contract B -> A: diagram pictures on text
+# pages). Output: {route: vlm | skip, prompt_key}. First match wins (priority asc). Profile vlm.* still applies
+# (enabled, provider_key, crop_dpi, max_regions_per_page; min_region_area for non-view regions only).
+rulesets:
+  - ruleset_key: vlm_routing
+    version: 2
+    description: Route views (per view, tiled when large) and Docling diagram figures to the VLM
+    rules:
+      - id: params
+        kind: params
+        then:
+          candidate_region_types: [view, drawing_area]
+          figure_region_types: [figure]       # from docling_extract ...
+          figure_route: vlm_candidate         # ... with this route
+          figure_stage: docling_extract
+          prefer_views: true            # when views qualify, the whole drawing area is not sent as well
+          skip_nested_views: true       # a view whose enclosing view is sent is covered by that crop
+          min_view_area_frac: 0.01      # views: own threshold (profile min_region_area is for whole areas)
+          max_crop_px: 2048             # long side of one image sent to the model
+          tile_min_dpi: 100             # below this effective dpi a crop is tiled instead of downscaled
+          tile_overlap: 0.1             # tiles overlap by this share of the tile side
+          max_tiles: 16
+          merge_iou: 0.3                # tile components merge on equal tag + IoU (or touching) ...
+          merge_iou_untagged: 0.5       # ... untagged ones on equal type + IoU
+          bbox_scale: 1000              # the prompt asks for 0..1000 integer boxes relative to the crop
+          max_hint_words: 300
+          repair_attempts: 1
+          repair_prompt_key: json_repair
+          schema_name: diagram_extraction
+          skip_done_pages: true         # pages already done are skipped unless --force
+          # connections: CONNECTED_TO component -> component; never invented
+          connection_min_confidence: 0.5     # below -> AMBIGUOUS
+          connection_ambiguous_evidence: [inferred]   # evidence modes that are AMBIGUOUS
+          # legend binding: legend entries of the sheet (+ legend sheets) -> components of matching type
+          legend_sheet_title_regex: '\bLEGENDS?\b|\bSYMBOLS?\b'
+          legend_match: {type_phrase: true, label_phrase: true, tag_prefix: true, min_len: 3}
+          legend_confidence: {type_phrase: 0.75, label_phrase: 0.65, tag_prefix: 0.65}
+      - {id: non_diagram_region, priority: 1, when: {not: {field: region_type, in: [drawing_area, view, figure]}}, then: {route: skip}, stop: true}
+      - id: diagram_figure
+        priority: 2
+        when: {all: [{field: region_type, in: [figure]}, {field: region_route, in: [vlm_candidate]}]}
+        then: {route: vlm, prompt_key: diagram_component_extraction}
+        stop: true
+      - {id: other_figure, priority: 3, when: {field: region_type, in: [figure]}, then: {route: skip}, stop: true}
+      - {id: non_diagram_view, priority: 4, when: {all: [{field: region_type, in: [view]}, {field: region_subtype, in: [legend, notes, schedule, key_plan]}]}, then: {route: skip}, stop: true}
+      - {id: tiny_view, priority: 5, when: {all: [{field: region_type, in: [view]}, {field: area_frac, lt: 0.01}]}, then: {route: skip}, stop: true}
+      - id: schematic_view
+        priority: 8
+        when: {all: [{field: region_type, in: [view]}, {field: region_subtype, in: [schematic, sld, wiring]}]}
+        then: {route: vlm, prompt_key: diagram_component_extraction}
+        stop: true
+      - id: diagram_documents
+        priority: 10
+        when: {any: [{field: doc_kind, in: [pid, pfd, sld, schematic, layout]},
+                     {field: drawing_type, in: [pid, pfd, sld, schematic, layout]}]}
+        then: {route: vlm, prompt_key: diagram_component_extraction}
+        stop: true
+      - {id: default_skip, priority: 100, when: null, then: {route: skip}}

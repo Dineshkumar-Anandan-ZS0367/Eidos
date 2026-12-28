@@ -1,0 +1,137 @@
+# BOQ Copilot - plan take-off (eidos.copilot.takeoff): counts of TAGGED symbols on a location's GA plans,
+# read from the sheet's own legend ("PD - PVC DOOR"). Code holds identical defaults (takeoff.DEFAULTS);
+# tests/copilot_takeoff checks that they agree. Nothing here names a client, a building or a symbol.
+rulesets:
+- ruleset_key: copilot_plan_takeoff
+  version: 1
+  description: BOQ Copilot plan take-off - tagged plan symbols counted from the drawing's own legend
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      intents:
+      - count
+      dimension_kinds:
+      - location
+      code_pattern: ^[A-Z]{2,4}\d{0,2}$
+      dash_tokens:
+      - '-'
+      - –
+      max_description_words: 6
+      min_legend_entries: 2
+      plan_words:
+      - PLAN
+      stop_words:
+      - OR
+      - OF
+      - AND
+      - THE
+      - WITH
+      - FOR
+      - TO
+      - IN
+      - 'ON'
+      - A
+      - AN
+      - EQUIVALENT
+      - TYPE
+      - APPROVED
+      - MAKE
+      - NOS
+      - 'NO'
+      - SIZE
+      - MM
+      - THK
+      min_description_words: 2
+      drawing_number_pattern: '[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-\d{4,6}'
+      max_pages: 6
+- ruleset_key: copilot_plan_takeoff
+  version: 2
+  description: 'BOQ Copilot plan take-off - tagged plan symbols counted from the drawing''s own legend (v2: untagged fixtures
+    counted by vision on crops of the location''s plans, always reviewed)'
+  rules:
+  - id: defaults
+    then:
+      enabled: true
+      intents:
+      - count
+      dimension_kinds:
+      - location
+      code_pattern: ^[A-Z]{2,4}\d{0,2}$
+      dash_tokens:
+      - '-'
+      - –
+      max_description_words: 6
+      min_legend_entries: 2
+      plan_words:
+      - PLAN
+      stop_words:
+      - OR
+      - OF
+      - AND
+      - THE
+      - WITH
+      - FOR
+      - TO
+      - IN
+      - 'ON'
+      - A
+      - AN
+      - EQUIVALENT
+      - TYPE
+      - APPROVED
+      - MAKE
+      - NOS
+      - 'NO'
+      - SIZE
+      - MM
+      - THK
+      min_description_words: 2
+      drawing_number_pattern: '[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-\d{4,6}'
+      max_pages: 6
+      vision_count:
+        enabled: true
+        item_words:
+        - WC
+        - W.C
+        - WATER CLOSET
+        - URINAL
+        - WASH BASIN
+        - WASHBASIN
+        - SINK
+        - SHOWER
+        - EWC
+        - IWC
+        - ORISSA PAN
+        provider: default_vlm
+        max_side: 2048
+        max_pages: 3
+        page_hint_words:
+        - TOILET
+        - TOILETS
+        - WC
+        - URINAL
+        - URINALS
+        - BASIN
+        - LAVATORY
+        - WASHROOM
+        crop_words:
+        - TOILET
+        - TOILETS
+        - WC
+        - W.C
+        - W.C.
+        - URINAL
+        - URINALS
+        - LADIES
+        - GENTS
+        - M.TOILET
+        - F.TOILET
+        - WASH
+        - BATH
+        - CHANGE
+        cluster_gap: 0.05
+        crop_pad: 0.045
+        max_crops: 4
+        crop_max_side: 1600
+        review_note: 'counted by a vision model on the location''s plan (untagged symbols): verify on the drawing'

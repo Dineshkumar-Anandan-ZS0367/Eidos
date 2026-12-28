@@ -1,0 +1,87 @@
+# BOQ Copilot - package R: calculation, validation and write-back policies.
+# Read by eidos.copilot.calc.load_policy: code defaults (eidos.copilot.calc.DEFAULTS, identical) deep-merged with the
+# `then` of every rule without `when`, in order. Editable in Admin; the policy hash is part of the answer-cache key,
+# so a change here invalidates cached answers automatically.
+rulesets:
+  - ruleset_key: copilot_calc_policy
+    version: 1
+    description: BOQ Copilot - deterministic calculation (dedupe keys, operations, unit fallback table)
+    rules:
+      - id: defaults
+        then:
+          # aggregated answers: records are deduplicated by the first of these candidate keys, else by the
+          # canonical reference of their first evidence (same fact from two channels counts once)
+          dedupe_keys: [key, tag, ref, row, source_row]
+          operations: [sum, difference, product, quotient, convert]
+          same_value_rel_tol: 0.001        # two sources "state the same value" within this relative tolerance
+          round_digits: 6
+          product_dimensions: {"length*length": area, "area*length": volume, "length*length*length": volume}
+          dimensionless: [count, ratio, dimensionless]
+          # fallback only: the unit registry (copilot_units, package W) is asked first
+          units:
+            m: {dimension: length, factor: 1.0, aliases: [mtr, mtrs, rm, rmt, meter, metre, meters, metres, lm, r.m, rmtr]}
+            mm: {dimension: length, factor: 0.001, aliases: [millimeter, millimetre]}
+            cm: {dimension: length, factor: 0.01, aliases: []}
+            km: {dimension: length, factor: 1000.0, aliases: [kms]}
+            in: {dimension: length, factor: 0.0254, aliases: [inch, inches, '"']}
+            ft: {dimension: length, factor: 0.3048, aliases: [feet, foot]}
+            m2: {dimension: area, factor: 1.0, aliases: [sq.m, sqm, sq m, "m²", sq.mtr, smt]}
+            m3: {dimension: volume, factor: 1.0, aliases: [cu.m, cum, cub.m, "m³", cu m]}
+            kg: {dimension: mass, factor: 1.0, aliases: [kgs, kilogram, kilograms]}
+            t: {dimension: mass, factor: 1000.0, aliases: [mt, ton, tons, tonne, tonnes]}
+            nos: {dimension: count, factor: 1.0, aliases: ["no", no., nos., number, numbers, ea, each, pcs, pc]}
+            set: {dimension: count, factor: 1.0, aliases: [sets]}
+            lot: {dimension: lump_sum, factor: 1.0, aliases: []}
+            ls: {dimension: lump_sum, factor: 1.0, aliases: [l.s, l.s., lumpsum, lump sum]}
+
+  - ruleset_key: copilot_validation_policy
+    version: 1
+    description: BOQ Copilot - deterministic validation, statuses, confidence formula, bulk approval
+    rules:
+      - id: defaults
+        then:
+          location_dimension_kinds: [location, area, tank]
+          revision_dimension_kinds: [revision]
+          integer_dimensions: [count]
+          magnitude_bounds: {count: 1000000, length: 10000000, area: 10000000, volume: 10000000,
+                             mass: 100000000, lump_sum: 1000}
+          usable_evidence_requires: [page_id, ref_id, document_version_id]   # any one of them
+          status_by_basis: {direct_extraction: supported, aggregated: calculated, calculated: calculated}
+          # inch / mm consistency of size attributes (attribute names from the approved schema)
+          inch_attributes: [size_inch]
+          mm_attributes: [size_mm]
+          nps_to_dn: {"0.5": 15, "0.75": 20, "1": 25, "1.25": 32, "1.5": 40, "2": 50, "2.5": 65, "3": 80,
+                      "3.5": 90, "4": 100, "5": 125, "6": 150, "8": 200, "10": 250, "12": 300, "14": 350,
+                      "16": 400, "18": 450, "20": 500, "22": 550, "24": 600, "26": 650, "28": 700, "30": 750,
+                      "32": 800, "36": 900, "40": 1000, "42": 1050, "48": 1200}
+          size_rel_tol: 0.06
+          # confidence = source strength x factor_unknown_check^unknown x factor_failed_check^failed, capped, 2 dp
+          method_strength: {doc_number: 0.9, identifier: 0.9, structured: 0.9, docling_graph: 0.85, graph: 0.8, table: 0.85,
+                            lexical: 0.75, text: 0.65, visual: 0.55, vlm: 0.6}
+          default_strength: 0.6
+          corroboration_bonus: 0.05        # per additional independent document (direct answers)
+          corroboration_max: 0.1
+          factor_unknown_check: 0.9
+          factor_failed_check: 0.5
+          factor_calculated: 0.95
+          status_caps: {conflict: 0.3, needs_review: 0.6}
+          min_confidence: 0.4              # supported / calculated below this -> needs_review
+          inferred_status: needs_review    # values read by a vision model (Q marks them inferred); null = off
+          bulk_approvable_statuses: [supported, calculated]
+
+  - ruleset_key: copilot_writeback
+    version: 1
+    description: BOQ Copilot - Excel write-back (evidence sheet, comments, draft status colours, file names)
+    rules:
+      - id: defaults
+        then:
+          evidence_sheet_name: Copilot Evidence
+          comment_author: Eidos Copilot
+          comment_max_sources: 3
+          comment_width: 320
+          comment_height: 120
+          approved_suffix: _copilot
+          draft_suffix: _copilot_draft
+          export_prefix: copilot
+          status_fills: {approved: C6EFCE, supported: DDEBF7, calculated: E2EFDA, needs_review: FFEB9C,
+                         conflict: F8CBAD, not_found: D9D9D9, rejected: BFBFBF, pending: FFFFFF}

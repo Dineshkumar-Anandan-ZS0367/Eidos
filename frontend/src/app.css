@@ -1,0 +1,266 @@
+@import 'tailwindcss';
+@import './lib/styles/skeuo.css';
+
+/* class-based dark mode: <html class="dark"> (see stores/theme.ts) */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* neutral "base" scale used by every screen: base-0 is the light background, base-1000 the darkest */
+/* neutral "base" scale used by every screen: base-0 is the light background, base-1000 the darkest.
+   Light: white page, #f9f9f9 sidebar, #f3f3f3 bubbles. Dark: #212121 page, #171717 sidebar, #303030 bubbles. */
+@theme {
+	--color-base-0: #ffffff;
+	--color-base-50: #f9f9f9;
+	--color-base-100: #f3f3f3;
+	--color-base-150: #ececec;
+	--color-base-200: #e3e3e3;
+	--color-base-300: #cdcdcd;
+	--color-base-400: #a3a3a3;
+	--color-base-500: #8f8f8f;
+	--color-base-600: #6b6b6b;
+	--color-base-700: #4e4e4e;
+	--color-base-750: #3a3a3a;
+	--color-base-800: #303030;
+	--color-base-850: #2a2a2a;
+	--color-base-900: #212121;
+	--color-base-950: #171717;
+	--color-base-1000: #0d0d0d;
+	--font-sans:
+		'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+		sans-serif;
+	/* skeuo tokens as Tailwind colours (bg-sk-surface, text-sk-muted, border-sk-line ...): values switch with .dark */
+	--color-sk-canvas: var(--sk-canvas);
+	--color-sk-surface: var(--sk-surface);
+	--color-sk-inset: var(--sk-inset);
+	--color-sk-line: var(--sk-line);
+	--color-sk-line-strong: var(--sk-line-strong);
+	--color-sk-ink: var(--sk-ink);
+	--color-sk-ink-2: var(--sk-ink-2);
+	--color-sk-muted: var(--sk-muted);
+	--color-sk-cool: var(--sk-cool);
+	--color-sk-cool-ink: var(--sk-cool-ink);
+	--color-sk-cool-soft: var(--sk-cool-soft);
+	--color-sk-warm: var(--sk-warm);
+	--color-sk-warm-ink: var(--sk-warm-ink);
+	--color-sk-warm-soft: var(--sk-warm-soft);
+	--color-sk-ok: var(--sk-ok);
+	--color-sk-warn: var(--sk-warn);
+	--color-sk-bad: var(--sk-bad);
+}
+
+html,
+body {
+	height: 100%;
+}
+
+body {
+	@apply bg-base-0 text-base-800 antialiased dark:bg-base-900 dark:text-base-100;
+	font-size: 14px;
+}
+
+button:not(:disabled),
+[role='button'] {
+	cursor: pointer;
+}
+
+.scrollbar-none {
+	scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+	display: none;
+}
+
+* {
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in oklab, var(--color-base-400) 50%, transparent) transparent;
+}
+
+/* ------------------------------------------------------------------ rendered chat markdown */
+.markdown {
+	line-height: 1.65;
+	overflow-wrap: anywhere;
+}
+.markdown > :first-child {
+	margin-top: 0;
+}
+.markdown > :last-child {
+	margin-bottom: 0;
+}
+.markdown p,
+.markdown ul,
+.markdown ol,
+.markdown pre,
+.markdown table,
+.markdown blockquote {
+	margin: 0.6em 0;
+}
+.markdown h1,
+.markdown h2,
+.markdown h3,
+.markdown h4 {
+	font-weight: 600;
+	margin: 1em 0 0.4em;
+	line-height: 1.3;
+}
+.markdown h1 {
+	font-size: 1.35em;
+}
+.markdown h2 {
+	font-size: 1.2em;
+}
+.markdown h3 {
+	font-size: 1.07em;
+}
+.markdown ul {
+	list-style: disc;
+	padding-left: 1.4em;
+}
+.markdown ol {
+	list-style: decimal;
+	padding-left: 1.4em;
+}
+.markdown li {
+	margin: 0.2em 0;
+}
+.markdown a {
+	color: var(--sk-cool-ink); /* AA in both themes (teal-600 was ~3.7:1 on white) */
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+.markdown code {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+	font-size: 0.88em;
+	padding: 0.1em 0.35em;
+	border-radius: 0.35em;
+	background: var(--color-base-100);
+}
+.dark .markdown code {
+	background: var(--color-base-800);
+}
+.markdown pre {
+	padding: 0.8em 1em;
+	border-radius: 0.75em;
+	overflow-x: auto;
+	background: var(--color-base-50);
+	border: 1px solid var(--color-base-100);
+}
+.dark .markdown pre {
+	background: var(--color-base-950);
+	border-color: var(--color-base-800);
+}
+.markdown pre code {
+	padding: 0;
+	background: transparent;
+}
+.markdown blockquote {
+	border-left: 3px solid var(--color-base-200);
+	padding-left: 0.9em;
+	color: var(--color-base-600);
+}
+.dark .markdown blockquote {
+	border-color: var(--color-base-700);
+	color: var(--color-base-400);
+}
+.markdown table {
+	border-collapse: collapse;
+	display: block;
+	overflow-x: auto;
+	font-size: 0.93em;
+}
+.markdown th,
+.markdown td {
+	border: 1px solid var(--color-base-200);
+	padding: 0.35em 0.6em;
+	text-align: left;
+}
+.dark .markdown th,
+.dark .markdown td {
+	border-color: var(--color-base-700);
+}
+.markdown th {
+	font-weight: 600;
+	background: var(--color-base-50);
+}
+.dark .markdown th {
+	background: var(--color-base-850);
+}
+.markdown hr {
+	margin: 1em 0;
+	border-color: var(--color-base-200);
+}
+.dark .markdown hr {
+	border-color: var(--color-base-800);
+}
+
+/* gentle entrance for messages, menus and dialogs */
+.fade-in {
+	animation: fade-in 160ms ease-out both;
+}
+.pop-in {
+	animation: pop-in 140ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes fade-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+@keyframes pop-in {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.fade-in,
+	.pop-in {
+		animation: none;
+	}
+}
+
+/* keyboard hint */
+.kbd {
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 11px;
+	line-height: 1;
+	padding: 2px 5px;
+	border-radius: 5px;
+	border: 1px solid color-mix(in oklab, currentColor 25%, transparent);
+	opacity: 0.7;
+}
+
+/* streaming: a soft dot after the last block of the answer */
+.stream-caret-last > :last-child::after,
+.stream-caret-last:empty::after {
+	content: '';
+	display: inline-block;
+	width: 0.55em;
+	height: 0.55em;
+	margin-left: 4px;
+	border-radius: 9999px;
+	vertical-align: middle;
+	background: currentColor;
+	animation: caret-pulse 1s ease-in-out infinite;
+}
+@keyframes caret-pulse {
+	50% {
+		opacity: 0.25;
+	}
+}
+
+/* blinking caret while an answer streams */
+.stream-caret::after {
+	content: '';
+	display: inline-block;
+	width: 0.5em;
+	height: 1em;
+	margin-left: 2px;
+	vertical-align: text-bottom;
+	background: currentColor;
+	opacity: 0.6;
+	animation: caret 1s steps(2) infinite;
+}
+@keyframes caret {
+	50% {
+		opacity: 0;
+	}
+}

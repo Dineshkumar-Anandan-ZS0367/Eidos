@@ -1,0 +1,186 @@
+{
+ "scope_pages": {
+  "993": "B224-020-81-41-34236 rev B sanitary sewer collection & disposal (RCC-P1 / HDPE) - no A93A/A94A, no blinds",
+  "994": "B224-020-81-41-34221 rev B drinking water distribution (PPR) - no A93A/A94A",
+  "995": "B224-020-81-41-34211 rev B OWS distribution - block diagram, lines 3\"-OWS-000-1101/1102-A93A, no SB/spacer/blind drawn",
+  "996": "B224-020-81-41-34203 rev C CRWS-2 sump & pump P&ID",
+  "997": "B224-020-81-41-34231 rev D treated raw water pumping (A3A) - no A93A/A94A (has an 8\" A3A header end blind, out of scope)",
+  "998": "B224-020-81-41-34237 rev C sanitary sewage pumping (SWS, CI) - no A93A/A94A (header end blind on 4\"-SWS CI, out of scope)",
+  "999": "B224-020-81-41-34222 rev C drinking water system (WDK J2A) - no A93A/A94A",
+  "1000": "B224-020-81-41-34213 rev C P&ID OWS-2 oily waste transfer",
+  "1001": "B224-020-81-41-34212 rev C P&ID OWS-1 oily waste transfer",
+  "1002": "B224-020-81-41-14401 rev A site grading, roads & storm water drainage (A1 plot, not a P&ID) - not taken off",
+  "1003": "B224-020-81-41-34202 rev C CRWS-1 sump & pump P&ID",
+  "1004": "B224-020-81-41-34201 rev B CRWS distribution - block diagram, 6\"-CRWS-020-0101/0102-A93A, no SB/spacer/blind drawn"
+ },
+ "rows": {
+  "307": {
+   "desc": "SB (FIG 8) FLANGE A93A 3\" 150# FF",
+   "count": 2,
+   "confidence": "high",
+   "pages": [
+    1000,
+    1001
+   ],
+   "reasoning": "One figure-8 on the 3\" common discharge to ETP (LINE SIZE 5 = 3\"-OWS-020-1x05-A93A) on each OWS transfer P&ID. PMS A93A p1348: FLNG.FIG.8 0.5\"-8\" 150 FF/125AARH, so 3\" is a figure-8 item. Page 995 (OWS distribution) shows the same lines as a block diagram with no blinds - no double count."
+  },
+  "316": {
+   "desc": "SPCR & BLIND A93A 3\" 150# FF",
+   "count": 0,
+   "confidence": "high",
+   "pages": [],
+   "reasoning": "No spacer symbol (single ring on stem) on any OWS/CRWS sheet. PMS A93A p1348: SPCR&BLND only 10\"-20\"; FIG.8 covers 0.5\"-8\". A 3\" spacer & blind is NOT offered by the PMS - row 316 should be 0 / not applicable."
+  },
+  "286": {
+   "desc": "BLIND FLANGE A93A 0.75\" (contractor R-0 2 / R-1 3)",
+   "count": 0,
+   "candidate_count": 8,
+   "confidence": "low",
+   "pages": [
+    1000,
+    1001,
+    996,
+    1003
+   ],
+   "reasoning": "No unambiguous 3/4\" blind-flange symbol. 8 candidates = 3/4\" valve on each pump PSV-inlet branch (2 pumps x 4 sheets) ending in a small closed rectangle, which is not the COT legend blind (double bar) nor threaded cap (open bracket) and is not defined in the sheet legend; these sit inside the pump package. If the contractor treats them as blinds the key would be 8, otherwise 0. Neither matches 2/3."
+  },
+  "287": {
+   "desc": "BLIND FLANGE A93A 3\" (contractor 8/8)",
+   "count": 2,
+   "confidence": "high",
+   "pages": [
+    1000,
+    1001
+   ],
+   "reasoning": "Dead-end double bar at the bottom of the 3\" pump discharge header on each OWS transfer P&ID."
+  },
+  "288": {
+   "desc": "BLIND FLANGE A93A 4\" (contractor 48)",
+   "count": 0,
+   "confidence": "medium",
+   "pages": [],
+   "reasoning": "No 4\" A93A blind drawn. 4\" A93A lines exist only as pump suctions (LINE SIZE 1/3) with inline flange marks, no blinds. The 4\" flanges on still wells / LT nozzles are SS pipe 150# RF, not A93A blinds."
+  },
+  "289": {
+   "desc": "BLIND FLANGE A93A 8\" (contractor 12/12, HOLD (OWS))",
+   "count": 0,
+   "confidence": "medium",
+   "pages": [],
+   "reasoning": "8\" A93A lines (OWS 1x07/1x08 PSV returns into sump; CRWS 0x02/0x04/0x05/0x08/0x09) show no blind."
+  },
+  "290": {
+   "desc": "BLIND FLANGE A94A 4\" (contractor 4)",
+   "count": 0,
+   "confidence": "medium",
+   "pages": [],
+   "reasoning": "A94A (PMS p1266: \"AG & UG CRWS (GRAVITY FLOW)\") appears only on the gravity inlet \"#XX\"-CRWS-020-0201-A94A\" to CRWS-1 sump (p1003) with no blind. Contractor quantity must come from other drawings (gravity CRWS network / U/G)."
+  }
+ },
+ "calibration_blinds_by_size": [
+  {
+   "row": 286,
+   "class": "A93A",
+   "size_in": 0.75,
+   "contractor": "R-0 2 / R-1 3",
+   "key": "0 firm (8 ambiguous candidates)"
+  },
+  {
+   "row": 287,
+   "class": "A93A",
+   "size_in": 3,
+   "contractor": "8 / 8",
+   "key": 2
+  },
+  {
+   "row": 288,
+   "class": "A93A",
+   "size_in": 4,
+   "contractor": "48 / =R-0",
+   "key": 0
+  },
+  {
+   "row": 289,
+   "class": "A93A",
+   "size_in": 8,
+   "contractor": "12 / 12 HOLD (OWS)",
+   "key": 0
+  },
+  {
+   "row": 290,
+   "class": "A94A",
+   "size_in": 4,
+   "contractor": "4 / =R-0",
+   "key": 0
+  },
+  {
+   "row": null,
+   "class": "A93A",
+   "size_in": 6,
+   "contractor": "no row given",
+   "key": 2,
+   "note": "header end blinds p996, p1003 (unmatched)"
+  }
+ ],
+ "unmatched": [
+  {
+   "item": "Spectacle blind A93A 6\" 150#",
+   "count": 2,
+   "pages": [
+    996,
+    1003
+   ],
+   "lines": [
+    "6\"-CRWS-020-0307-A93A",
+    "6\"-CRWS-020-0207-A93A"
+   ],
+   "confidence": "high"
+  },
+  {
+   "item": "Blind flange A93A 6\" 150# (header dead end)",
+   "count": 2,
+   "pages": [
+    996,
+    1003
+   ],
+   "lines": [
+    "6\"-CRWS-020-0307-A93A",
+    "6\"-CRWS-020-0207-A93A"
+   ],
+   "confidence": "high"
+  },
+  {
+   "item": "3/4\" PSV-inlet drain valve end closure (cap/plug or blind, undefined symbol)",
+   "count": 8,
+   "pages": [
+    996,
+    1000,
+    1001,
+    1003
+   ],
+   "confidence": "low",
+   "note": "candidate for row 286"
+  }
+ ],
+ "pms": {
+  "A93A": "p1345: 150#, CS, CA 1.5, service \"AG & UG CBD, OWS AND PRESSURIZED CRWS\"; p1348: FLNG.BLIND 0.5-20 150 RF/125AARH; FLNG.FIG.8 0.5-8 150 FF/125AARH; SPCR&BLND 10-20 150 FF/125AARH; drains on lines >=2\": \"AS PER P&ID OR 0.75\". REFER EIL STD. 7-44-0351, D4\"",
+  "A94A": "p1352: 150#, CS, service \"CATEGORY D FLUID - AG & UG CRWS (GRAVITY FLOW)\"; p1355: FLNG.BLIND 0.5-24 RF and 26-42 FF (AWWA C207); FLNG.FIG.8 0.5-8; SPCR&BLND 10-24 and 26-42"
+ },
+ "context_equipment": {
+  "1000": "OWS-2 sump 25 m3; OWS transfer pumps 020-P-8213 A/B (1W+1S), 10 m3/h, 55 m; FA-1301; radar LT-1301 in 4\" SS still well",
+  "1001": "OWS-1 sump 25 m3; pumps 020-P-8212 A/B (1W+1S), 10 m3/h, 55 m; FA-1201; LT-1201",
+  "996": "CRWS-2 sump & pump station 60 m3 (plan also shows adjoining OWS sump 25 m3 with 020-P-8213 A/B); CRWS transfer pumps 020-P-8215 A/B (1W+1S) 20 m3/h, 5.5 kg/cm2g; FA-0301..0304",
+  "1003": "CRWS-1 sump & pump station 215 m3 (plan shows adjoining OWS sump with 020-P-8212 A/B); pumps 020-P-8214 A/B (1W+1S) 20 m3/h; FA-0201..0204",
+  "995": "OWS-SUMP-1, OWS-SUMP-2, ETP (blocks)",
+  "1004": "CRWS-SUMP-1 (215 m3), CRWS-SUMP-2 (60 m3), ETP (blocks)"
+ },
+ "notes_quoted": [
+  "p1000/p1001 note 1: \"OWS PUMPING SYSTEM SHALL BE DESIGN AND ENGINEERED BY PACKAGE CONTRACTOR.\"",
+  "p1000/p1001 note 2 and p995/p1004 note 1: \"ALL PIPING SHALL BE LAID ON ABOVE GROUND ON PIPE RACK/SLEEPERS, UNLESS OTHERWISE SPECIFIED.\"",
+  "p1000/p1001 note 3, p996/p1003 note 2: \"THE LINE SIZE, LEVEL, DIMENSIONS OF PIT ETC. ARE TENTATIVE AND SHALL BE DESIGNED/FINALIZED BY PACKAGE CONTRACTOR.\"",
+  "p1000/p1001 note 4: \"TOTAL NOS. OF PUMPS ARE 1 WORKING + 1 STANDBY.\" (both pumps drawn; no typical multiplier applied)",
+  "p996/p1003: \"# THE SIZES AND CAPACITIES INDICATED HERE ARE MINIMUM\"",
+  "No \"TYP\" / \"typical\" note or tag list on any OWS/CRWS sheet -> multiplier 1 everywhere. No \"Transferred to U/G\" remark appears on these sheets."
+ ],
+ "illegible_pages": [],
+ "method": "Pages are vector PDF (not raster) - rendered at 150-1000 DPI, inspected in tiles; symbols per COT legend p7377 (sheet legends do not define SB/spacer/blind). Plan views on p996/p1003 duplicate the P&ID header and were not counted. 995/1004 are block diagrams of the same lines (no double count)."
+}

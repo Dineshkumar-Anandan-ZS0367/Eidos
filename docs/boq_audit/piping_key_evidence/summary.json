@@ -1,0 +1,488 @@
+{
+ "scope": "COT P&IDs pack pp.7379-7388 (dwg B068-02-42-020-1111..1122); 7377=1191 legend, 7378=1193 typical details (no blinds); 7389=1123 CBD vessel reported separately as out of requested list",
+ "page_map": {
+  "7377": "1191 symbols",
+  "7378": "1193 general notes & typical details sht 1",
+  "7379": "1111 crude storage T-1001/2/3",
+  "7380": "1112 T-1004/5/6",
+  "7381": "1113 T-1007/8/9",
+  "7382": "1114 T-1010/11/12",
+  "7383": "1116 booster pumps P-1001A/B/C",
+  "7384": "1118 blending",
+  "7385": "1119 water drain tank T-2001 & P-1004A/B",
+  "7386": "1120 surge relief T-3001 & P-1005A/B",
+  "7387": "1121 instrument air system",
+  "7388": "1122 instrument air distribution",
+  "7389": "1123 CBD vessel & pumping (not in requested list)"
+ },
+ "method": "Each page rendered at 300 dpi (bbox coordinates = displayed page points, 2384x1684, origin top-left). Candidate symbols found by detecting ~7 pt circles (hole contours, filled discs) and circle pairs, reviewed visually in montages, then every page/area checked visually in zoomed tiles. Line size/no. read from the drawing; class/design P from line schedules pp.7550-7573. Rating: class A1A (EIL \"A\" = 150#), design <=19 kg/cm2g @65C -> 150#.",
+ "symbol_convention": "Legend 1191: SPECTACLE BLIND = two circles on a stem between flange bars; SPACER = single open ring on stem. On the P&IDs most spectacles are drawn with one circle shaded/filled (blind half in line); counted as spectacle. Single ring = spacer (counted as spacer & blind pair).",
+ "rows": [
+  {
+   "row": "301",
+   "item": "SB (FIG 8) A3K 2\"",
+   "count": 13,
+   "drawn_symbols": 13,
+   "pages": {
+    "7387": 3,
+    "7388": 10
+   },
+   "confidence": "high",
+   "confidence_breakdown": {
+    "medium": 2,
+    "high": 11
+   },
+   "reasoning": "2\" fig-8 (one circle shaded) on A3K instrument-air lines: 3 on 1121 (dryer bypass leg, start-up bypass, IA outlet 2\"-AI-020-2102) + 10 on 1122 (branch isolations 2\"-AI-020-2201..2210). Size read from line labels; two 1121 items take size from adjacent 2\" valve. Rating not stated (A3K, design 10.5 kg/cm2g)."
+  },
+  {
+   "row": "302",
+   "item": "SB A1A 1\"",
+   "count": 14,
+   "drawn_symbols": 14,
+   "pages": {
+    "7383": 6,
+    "7385": 4,
+    "7386": 4
+   },
+   "confidence": "medium",
+   "confidence_breakdown": {
+    "medium": 9,
+    "high": 5
+   },
+   "reasoning": "1\" fig-8 on pump drain lines: P-1001A/B/C (1116) 2 each = 6; P-1004A/B (1119) 2 each = 4; P-1005A/B (1120) 2 each = 4. Some sizes (branches to OWS, 1120 casing/OWS drains) taken from adjacent 1\"-BD labels -> medium."
+  },
+  {
+   "row": "303",
+   "item": "SB A1A 2\"",
+   "count": 26,
+   "drawn_symbols": 26,
+   "pages": {
+    "7379": 4,
+    "7380": 3,
+    "7381": 3,
+    "7382": 3,
+    "7383": 5,
+    "7384": 1,
+    "7385": 4,
+    "7386": 3
+   },
+   "confidence": "high",
+   "confidence_breakdown": {
+    "high": 26
+   },
+   "reasoning": "2\" fig-8: 12 tank-line drains 2\"-P-020-1140..1442 (1 per tank, 1111-1114) + slop-from-ETP 2\"-P-020-1116 (1111) + 3 strainer drains 2\"-BD-020-1601..1603 and 2 sample points 2\"-P-020-1648/1649 (1116) + sample point 2\"-P-020-1806 (1118) + 2\"-P-020-1911/1913 and 2 pump suction drains 2\"-BD-020-1910/1911 (1119) + 2\"-P-020-2012 and 2\"-BD-020-2001/2003 (1120)."
+  },
+  {
+   "row": "304",
+   "item": "SB A1A 4\"",
+   "count": 102,
+   "drawn_symbols": 30,
+   "pages": {
+    "7379": 24,
+    "7380": 24,
+    "7381": 24,
+    "7382": 24,
+    "7385": 3,
+    "7386": 3
+   },
+   "confidence": "high",
+   "confidence_breakdown": {
+    "high": 102
+   },
+   "reasoning": "4\" fig-8: siphon drains on 1111-1114 - each tank drawing shows ONE siphon line labelled with 4 line numbers (e.g. 4\"-P-020-1128/1129/1130/1131) carrying 2 spectacles (tank nozzle + OWS end); Note 10 \"4 NOS. OF 4\\\" SIPHON DRAIN ... FOR EACH TANK\" and DETAIL-X (8 spectacles) confirm x4 -> 2x4x12 tanks = 96; + 3 on T-2001 drains (4\"-P-020-1912A/1912B/1919, 1119) + 3 on T-3001 drains (4\"-P-020-2011/2013/2014, 1120) = 102. The x4 multiplier is an interpretation of the \"typical\" drawing convention (stated in Note 10 and Detail-X)."
+  },
+  {
+   "row": "305",
+   "item": "SB A1A 6\"",
+   "count": 2,
+   "drawn_symbols": 2,
+   "pages": {
+    "7385": 2
+   },
+   "confidence": "high",
+   "confidence_breakdown": {
+    "high": 2
+   },
+   "reasoning": "6\" fig-8: P-1004A/B discharge 6\"-P-020-1905/1907 (1119), on 150# side of the drawn 300#/150# nozzle break. (A further 6\" on CBD sheet 1123 is out of the requested scope - see out_of_scope.)"
+  },
+  {
+   "row": "306",
+   "item": "SB A1A 8\"",
+   "count": 7,
+   "drawn_symbols": 7,
+   "pages": {
+    "7385": 5,
+    "7386": 2
+   },
+   "confidence": "medium",
+   "confidence_breakdown": {
+    "medium": 2,
+    "high": 5
+   },
+   "reasoning": "8\" fig-8: T-2001 nozzles 8\"-P-020-1901/1902, 8\"-P-020-1923 (in rev-1 cloud), P-1004A/B suction 8\"-P-020-1920/1921 (1119) = 5; P-1005A/B discharge 8\"-P-020-2005/2008 (1120) = 2."
+  },
+  {
+   "row": "307",
+   "item": "SB A93A 3\"",
+   "count": 0,
+   "drawn_symbols": 0,
+   "pages": {},
+   "confidence": "high (zero found)",
+   "confidence_breakdown": {},
+   "reasoning": "None found on COT P&IDs (no A93A class line appears in COT line schedules 7549-7573)."
+  },
+  {
+   "row": "308",
+   "item": "SPCR&BLIND A1A 12\" 150#",
+   "count": 2,
+   "drawn_symbols": 2,
+   "pages": {
+    "7386": 2
+   },
+   "confidence": "high",
+   "confidence_breakdown": {
+    "high": 2
+   },
+   "reasoning": "12\" spacer on P-1005A/B suction 12\"-P-020-2004/2006 (1120); A1A design 3.5 kg/cm2g -> 150#."
+  },
+  {
+   "row": "309",
+   "item": "SPCR&BLIND A1A 16\" 150#",
+   "count": 3,
+   "drawn_symbols": 3,
+   "pages": {
+    "7383": 3
+   },
+   "confidence": "high",
+   "confidence_breakdown": {
+    "high": 3
+   },
+   "reasoning": "16\" spacer on P-1001A/B/C discharge 16\"-P-020-1609/1611/1613 (1116), downstream of the 300#/150# break -> 150#."
+  },
+  {
+   "row": "310",
+   "item": "SPCR&BLIND A1A 24\" 150#",
+   "count": 3,
+   "drawn_symbols": 3,
+   "pages": {
+    "7383": 3
+   },
+   "confidence": "high",
+   "confidence_breakdown": {
+    "high": 3
+   },
+   "reasoning": "24\" spacer on P-1001A/B/C suction 24\"-P-020-1602/1604/1606 (1116) upstream of strainers -> 150#."
+  },
+  {
+   "row": "311",
+   "item": "SPCR&BLIND A1A 30\" 150#",
+   "count": 24,
+   "drawn_symbols": 24,
+   "pages": {
+    "7379": 6,
+    "7380": 6,
+    "7381": 6,
+    "7382": 6
+   },
+   "confidence": "high",
+   "confidence_breakdown": {
+    "high": 24
+   },
+   "reasoning": "30\" spacer at the 2 x 30\" manifold MOVs of every tank (lines to AL/AM and AH/AM booster suction headers, e.g. 30\"-P-020-1106/1110), 2 x 12 tanks (1111-1114). A1A, design 19 kg/cm2g @65C -> 150#. (The 30\" fig-8 on the 1118 mixer bypass is listed as unmatched; if mapped by PMS rule it would add 1 here.)"
+  },
+  {
+   "row": "312",
+   "item": "SPCR&BLIND A1A 30\" 300#",
+   "count": 0,
+   "drawn_symbols": 0,
+   "pages": {},
+   "confidence": "high (zero found)",
+   "confidence_breakdown": {},
+   "reasoning": "None: no 30\" spacer/blind on a 300# segment found. The only 300# marks on COT P&IDs are pump-nozzle breaks (150#/300#) at P-1001, P-1004, P-1005; all spacers/spectacles sit on the 150# pipe side."
+  },
+  {
+   "row": "313",
+   "item": "SPCR&BLIND A1A 48\" 300#",
+   "count": 0,
+   "drawn_symbols": 0,
+   "pages": {},
+   "confidence": "high (zero found)",
+   "confidence_breakdown": {},
+   "reasoning": "None: all 48\" lines are A1A with design 19 kg/cm2g @65C (line schedule) -> 150#; no 300# break on 48\" lines."
+  },
+  {
+   "row": "314",
+   "item": "SPCR&BLIND A1A 48\" 150#",
+   "count": 25,
+   "drawn_symbols": 25,
+   "pages": {
+    "7379": 7,
+    "7380": 6,
+    "7381": 6,
+    "7382": 6
+   },
+   "confidence": "high",
+   "confidence_breakdown": {
+    "high": 24,
+    "medium": 1
+   },
+   "reasoning": "48\" spacer: per tank 1 at the ROSOV tank nozzle (48\"-P-020-1125..1427) + 1 at the receipt MOV (48\"-P-020-1102..1404) = 24 for 12 tanks, + 1 on the crude-from-SPM 48\"-P-020-1101 at MOV-1115 (1111) = 25."
+  },
+  {
+   "row": "315",
+   "item": "SPCR&BLIND A1A 8\" 300#",
+   "count": 0,
+   "drawn_symbols": 0,
+   "pages": {},
+   "confidence": "high (zero found)",
+   "confidence_breakdown": {},
+   "reasoning": "None at 300#. One 8\" spacer exists (ROSOV-1901 on 8\"-P-020-1121 at T-2001, 1119) but it is 150# (A1A, design 3.5) -> listed as unmatched."
+  },
+  {
+   "row": "316",
+   "item": "SPCR&BLIND A93A 3\" 150#",
+   "count": 0,
+   "drawn_symbols": 0,
+   "pages": {},
+   "confidence": "high (zero found)",
+   "confidence_breakdown": {},
+   "reasoning": "None found (no A93A lines on COT)."
+  }
+ ],
+ "unmatched": [
+  {
+   "page": 7384,
+   "drawing_no": "B068-02-42-020-1118",
+   "symbol": "spectacle (fig-8, one circle shaded/filled = blind side)",
+   "size_in": 30,
+   "line_no": "30\"-P-020-1805-A1A",
+   "class": "A1A",
+   "rating": "150#",
+   "total": 1,
+   "confidence": "high",
+   "crop_file": "crops/p7384_sb01_30in.png",
+   "note": "Static mixer 020-MX-2001 bypass. DRAWN AS FIG-8 on a 30\" line; PMS A1A gives spacer&blind for >=10\" (would map to row 311)"
+  },
+  {
+   "page": 7385,
+   "drawing_no": "B068-02-42-020-1119",
+   "symbol": "spacer (single open ring on stem)",
+   "size_in": 8,
+   "line_no": "8\"-P-020-1121-A1A",
+   "class": "A1A",
+   "rating": "150# (design 3.5 kg/cm2g)",
+   "total": 1,
+   "confidence": "high",
+   "crop_file": "crops/p7385_sp01_8in.png",
+   "note": "T-2001 inlet nozzle at ROSOV-1901. Spacer drawn on 8\" line (PMS: <=8\" is fig-8)"
+  },
+  {
+   "page": 7386,
+   "drawing_no": "B068-02-42-020-1120",
+   "symbol": "spacer (single open ring on stem)",
+   "size_in": 46,
+   "line_no": "46\"-P-020-2001-A1A",
+   "class": "A1A",
+   "rating": "150# (design 19)",
+   "total": 1,
+   "confidence": "high",
+   "crop_file": "crops/p7386_sp01_46in.png",
+   "note": "Surge relief line from P/L, COT side of P/L-COT break; size from vertical label 46\"-P-020-2001"
+  },
+  {
+   "page": 7386,
+   "drawing_no": "B068-02-42-020-1120",
+   "symbol": "spectacle (fig-8, one circle shaded/filled = blind side)",
+   "size_in": 18,
+   "line_no": "18\"-P-020-2002-A1A",
+   "class": "A1A",
+   "rating": "150# (design 3.5)",
+   "total": 1,
+   "confidence": "high",
+   "crop_file": "crops/p7386_sb03_18in.png",
+   "note": "T-3001 outlet nozzle. DRAWN AS FIG-8 on 18\" line (PMS: spacer&blind >=10\"); no 18\" workbook row"
+  }
+ ],
+ "out_of_scope_1123": [
+  {
+   "page": 7389,
+   "drawing_no": "B068-02-42-020-1123",
+   "symbol": "spectacle (fig-8, one circle shaded/filled = blind side)",
+   "size_in": 4,
+   "line_no": "4\"-BD-020-1101-A1A (inlet to CBD vessel)",
+   "class": "A1A",
+   "rating": "150#",
+   "total": 1,
+   "confidence": "medium",
+   "crop_file": "crops/p7389_sb01_4in.png",
+   "note": "OUT OF REQUESTED SCOPE (dwg 1123). In valve pit (Note 6); size from header label 4\"-BD-020-1101",
+   "workbook_row": "out_of_scope(1123):304"
+  },
+  {
+   "page": 7389,
+   "drawing_no": "B068-02-42-020-1123",
+   "symbol": "spectacle (fig-8, one circle shaded/filled = blind side)",
+   "size_in": 6,
+   "line_no": "6\"-P-020-2301-A1A",
+   "class": "A1A",
+   "rating": "150# (design 10)",
+   "total": 1,
+   "confidence": "high",
+   "crop_file": "crops/p7389_sb02_6in.png",
+   "note": "OUT OF REQUESTED SCOPE (dwg 1123). CBD pump discharge (rev-1 cloud)",
+   "workbook_row": "out_of_scope(1123):305"
+  }
+ ],
+ "notes_quoted": {
+  "1111 note 10 (p.7379)": "4 NOS. OF 4\" SIPHON DRAIN WITH SUMP SHALL BE PROVIDED FOR EACH TANK TYPICAL DRAIN ARRANGEMENT FOR TANK (020-T-1001) SHOWN IN DETAIL-X. LIMIT SWITCH FOR DRAIN VALVES TO BE PROVIDED. FOR LIMIT SWITCH DETAIL FOR REFER P&ID B068-02-42-000-1193 SHT 1 OF 2. 4\" STUB CONNECTION TO BE PROVIDED FOR DESLUDGING FACILITY IN TWO DRAINS.",
+  "1111 note 11 (p.7379)": "END CAP TO BE PROVIDED INSTEAD OF END FLANGE OF 48\" MANIFOLD MANHOLE IS TO BE PROVIDED ON PIPE TOP AT THE END OF MANIFOLD PIPE. [sketch: 48\" manifold with end cap, \"24\\\" MANWAY\" flanged nozzle with blind on top, 4\" drain valve underneath]. The note does NOT mention a davit arm.",
+  "1111 note 24 (p.7379)": "TAPPING PROVIDED FOR TRANSFER OF MAYA/DOBA/WTI CRUDES IN FUTURE. SUITABLE SPACE PROVISION FOR THIRD HEADER (30\") TO BE MADE IN PLOT FOR TRANSFER OF FUTURE WTI/MAYA/DOBA CRUDES. [drawn as 30\" flanged stub with blind on each tank manifold]",
+  "1116 note 16 (p.7383)": "STUB CONNECTIONS 24\"/16\"/10\" ARE PROVIDED AT SUCTION DISCHARGE & MCF (MINIMUM CONTINUOUS FLOW) LINE OF BOOSTER PUMPS FOR CONNECTING THESE PUMPS WITH WTI SERVICE IN FUTURE. SUITABLE SPACE TO BE PROVIDED IN PLOT FOR ADDITIONAL BOOSTER PUMPS AND HEADERS FOR WTI/MAYA/DOBA CRUDES IN FUTURE.",
+  "1116 note 17 (p.7383)": "SUCTION DISCHARGE HEADER ARRANGEMENT TO BE MADE IN SUCH A WAY THAT THESE HEADER CAN BE EXTENDED TO THE OPEN AREA PROVIDED FOR HOOK-UP OF FUTURE BOOSTER PUMPS. ISOLATION VALVES ARE PROVIDE AT THE END BLINDS AT SUCTION & DISCHARGE HEADER TO PROVIDE ISOLATION.",
+  "1119 note 9 (p.7385)": "STUB WITH VALVE TO BE PROVIDED FOR EXTENSION OF HEADERS FOR HOOK-UP OF ADDITIONAL PUMP (1 NOS.) AND TANK TO BE INSTALLED IN FUTURE. SUITABLE SPACE PROVISION TO BE MADE IN PLOT PLAN REGARDING THIS. (read from 50-dpi overview, minor wording uncertainty)",
+  "1120 note 8 (p.7386)": "TAPPING FOR FUTURE SCREW PUMPS FOR MAYA/DOBA CRUDES.",
+  "1122 notes 3/4 (p.7388)": "3. PROVISION TO CONNECT EACH TANK FOR ROSOV/CONTROL VALVE OPERATION. 4. 2\" STUB CONNECTION TO BE PROVIDED FOR FUTURE TANKS."
+ },
+ "blinds_end_blinds_separate": {
+  "note": "Blind flanges are NOT part of the spectacle/spacer counts. Header end blinds and future-tie-in stubs were read visually; small \"drain/vent with blind flange\" symbols (valve + double bar, legend 1191) occur on many 3/4\"-2\" drains/vents and were NOT exhaustively counted.",
+  "manway_24in_blind (1111-1114, Note 11)": {
+   "per_tank": 1,
+   "tanks": 12,
+   "total": 12,
+   "confidence": "medium (drawn only in the Note 11 sketch, applies to each tank manifold; no davit arm mentioned in the note)"
+  },
+  "48in_manifold_end": "END CAP (welded cap symbol), not a blind - 1 per tank manifold = 12 (Note 11)",
+  "stub_30in_with_blind (Note 24)": {
+   "total": 12,
+   "where": "one per tank manifold, 1111-1114",
+   "confidence": "medium-high (symbol = flanged stub with blind, same as manway sketch)"
+  },
+  "stub_4in_desludging (Note 10)": {
+   "total": 24,
+   "where": "2 per tank (drawn as 4\" valve with blind flange at sump nozzle; Detail-X shows 2)",
+   "confidence": "medium"
+  },
+  "header_end_blinds": [
+   {
+    "page": 7379,
+    "size_in": 4,
+    "line": "4\"-BD-020-1101-A1A west end",
+    "bbox": [
+     620,
+     1125,
+     635,
+     1140
+    ]
+   },
+   {
+    "page": 7379,
+    "size_in": 30,
+    "line": "30\"-P-020-1105-A1A west end",
+    "approx_xy": [
+     436,
+     1217
+    ]
+   },
+   {
+    "page": 7379,
+    "size_in": 30,
+    "line": "30\"-P-020-1109-A1A west end",
+    "approx_xy": [
+     492,
+     1262
+    ]
+   },
+   {
+    "page": 7379,
+    "size_in": 8,
+    "line": "8\"-P-020-1121-A1A west end",
+    "approx_xy": [
+     725,
+     1352
+    ]
+   },
+   {
+    "page": 7383,
+    "size_in": 24,
+    "line": "24\"-P-020-1621-A1A west end (with isolation valve, Note 17)"
+   },
+   {
+    "page": 7383,
+    "size_in": 24,
+    "line": "24\"-P-020-1635-A1A west end (with isolation valve, Note 17)"
+   },
+   {
+    "page": 7383,
+    "size_in": 30,
+    "line": "30\"-P-020-1105-A1A east end (with isolation valve, Note 17)"
+   },
+   {
+    "page": 7383,
+    "size_in": 30,
+    "line": "30\"-P-020-1109-A1A east end (with isolation valve, Note 17)"
+   },
+   {
+    "page": 7385,
+    "size_in": 8,
+    "line": "8\" pump suction header (P-020-1901 side) west end"
+   },
+   {
+    "page": 7385,
+    "size_in": 8,
+    "line": "8\" pump suction header (P-020-1902 side) west end"
+   },
+   {
+    "page": 7386,
+    "size_in": 18,
+    "line": "18\"-P-020-2003-A1A west end"
+   },
+   {
+    "page": 7386,
+    "size_in": 18,
+    "line": "18\"-P-020-2003-A1A east end"
+   },
+   {
+    "page": 7386,
+    "size_in": 12,
+    "line": "12\"-P-020-2007-A1A west end"
+   }
+  ],
+  "future_stubs_with_blind": [
+   {
+    "page": 7383,
+    "note": "16",
+    "sizes": "24\" x3 (suction), 16\" x3 (discharge), 10\" x3 (MCF)",
+    "confidence": "medium (3 of each read in drawing)"
+   },
+   {
+    "page": 7384,
+    "note": "5",
+    "sizes": "24\" x1 at end of 30\"-P-020-1801 (NOTE-5 tapping)"
+   },
+   {
+    "page": 7385,
+    "note": "9",
+    "sizes": "stub+valve+blind: 8\" x3, 6\" x2",
+    "confidence": "medium"
+   },
+   {
+    "page": 7386,
+    "note": "8",
+    "sizes": "18\" x1 on 18\"-P-020-2003, 12\" x1 on 12\"-P-020-2007"
+   },
+   {
+    "page": 7388,
+    "note": "4",
+    "sizes": "2\" x2 (valve + blind) on IA header; plus ~1\" valve+blind at each branch end to tanks (Note 3, not counted exactly)"
+   }
+  ]
+ },
+ "sheets_not_readable": "None - all 13 pages (7377-7389) rendered cleanly at 300 dpi; text and symbols legible.",
+ "accuracy_limits": [
+  "x4 multiplier for siphon-drain spectacles (96 of the 102 4\" items) relies on the \"one line = 4 line numbers\" convention + Note 10 + Detail-X; if the MTO author counted only drawn symbols, row 304 would be 30 instead of 102.",
+  "Ratings: no 300# blind/spacer found; all on A1A 150# side. Workbook rows 312/313/315 (300#) get 0 from these P&IDs.",
+  "Drawn type vs PMS: 30\" (1118) and 18\" (1120) are drawn as fig-8 although PMS A1A gives spacer&blind >=10\"; 8\" ROSOV-1901 is drawn as spacer though PMS gives fig-8 <=8\". Kept by drawn type -> unmatched.",
+  "A few line sizes taken from adjacent labels (pump OWS/casing drain branches, T-2001 upper nozzle, 1121 bypass, CBD pit) - marked medium.",
+  "Detection used a circle detector plus visual review; a symbol obscured by text/clouds could be missed (one cloud-covered 8\" item on 1119 was found only visually)."
+ ]
+}

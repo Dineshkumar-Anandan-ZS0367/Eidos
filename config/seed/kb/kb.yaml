@@ -1,0 +1,37 @@
+# Knowledge base (background stage 98 `kb_build`, src/eidos/kb). Concepts are built from source-backed objects
+# only (legend entries, abbreviations, definitions, legend / abbreviation table rows) and keep every source.
+# Same normalized label with different normalized definitions in one scope -> status `conflicting`
+# (never merged or resolved).
+#
+# Rule kinds (ruleset kb_rules):
+#   params   tunables
+#   source   object_type -> concept kind + structured_content keys for label / definition
+#   split    regexes (named groups `label`, `definition`) that split a legend / abbreviation text when the
+#            structured keys are missing ("FT - FLOW TRANSMITTER", "PSV : PRESSURE SAFETY VALVE")
+#   table    table titles / headers whose rows are legend or abbreviation entries
+rulesets:
+  - ruleset_key: kb_rules
+    version: 1
+    description: Knowledge-base sources (legend entries, abbreviations, definitions, legend tables) and text splitting
+    rules:
+      - id: params
+        kind: params
+        then:
+          max_label_len: 120
+          max_definition_len: 2000
+          label_strip_chars: " .:;,-–—"
+          table_label_columns: 1           # first N non-empty cells of a row form the label
+      - {id: src_legend, kind: source, when: {field: object_type, in: [legend_entry]}, then: {concept_kind: legend_symbol, label_keys: [symbol, label, abbr], definition_keys: [meaning, definition, description, expansion], method: legend_entry}}
+      - {id: src_abbreviation, kind: source, when: {field: object_type, in: [abbreviation]}, then: {concept_kind: abbreviation, label_keys: [abbr, label], definition_keys: [expansion, definition, meaning], method: abbreviation}}
+      - {id: src_definition, kind: source, when: {field: object_type, in: [definition]}, then: {concept_kind: term, label_keys: [term, label], definition_keys: [definition, meaning], method: definition}}
+      - {id: split_separator, kind: split, priority: 10, when: {field: text, regex: '^\W*(?P<label>[^:=–—]{1,40}?)\s*(?:[:=–—\t]|\s-\s)\s*(?P<definition>\S.*?)\s*$', flags: s}, then: {}}
+      - {id: split_code_words, kind: split, priority: 20, when: {field: text, regex: '^\W*(?P<label>[A-Z0-9][A-Z0-9&/.\-]{0,11})\s{2,}(?P<definition>[A-Za-z].*?)\s*$', flags: s}, then: {}}
+      - {id: split_code_space, kind: split, priority: 30, when: {field: text, regex: '^\W*(?P<label>[A-Z][A-Z0-9&/\-]{0,7})\s+(?P<definition>[A-Z][A-Za-z].{2,}?)\s*$', flags: s}, then: {}}
+      - id: table_legend
+        kind: table
+        when: {any: [{field: title, regex: '\b(?:LEGENDS?|SYMBOLS?)\b', flags: i}, {field: headers, regex: '\b(?:SYMBOL|LEGEND)\b', flags: i}]}
+        then: {concept_kind: legend_symbol, method: legend_table_row}
+      - id: table_abbreviation
+        kind: table
+        when: {any: [{field: title, regex: '\bABBREVIATIONS?\b', flags: i}, {field: headers, regex: '\bABBREVIATIONS?\b|\bABBR\.?\b', flags: i}]}
+        then: {concept_kind: abbreviation, method: abbreviation_table_row}

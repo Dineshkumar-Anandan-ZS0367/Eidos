@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "eidos-export/edge.schema.json",
+  "title": "Graph edge (edges.jsonl)",
+  "description": "Rows of graph_edges_all: stored edges (graph_edges) and FK-implied structural edges.",
+  "type": "object",
+  "required": [
+    "relationship_id",
+    "relationship_type",
+    "source_node_id",
+    "source_kind",
+    "target_node_id",
+    "target_kind",
+    "evidence_refs",
+    "method",
+    "confidence",
+    "status",
+    "tier",
+    "origin",
+    "attributes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "relationship_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "relationship_type": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$"
+    },
+    "source_node_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "source_kind": {
+      "enum": [
+        "document_version",
+        "toc_node",
+        "page",
+        "region",
+        "object",
+        "table",
+        "table_group",
+        "row",
+        "cell",
+        "formula",
+        "entity",
+        "reference",
+        "run",
+        "coverage",
+        "review"
+      ]
+    },
+    "target_node_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+    },
+    "target_kind": {
+      "enum": [
+        "document_version",
+        "toc_node",
+        "page",
+        "region",
+        "object",
+        "table",
+        "table_group",
+        "row",
+        "cell",
+        "formula",
+        "entity",
+        "reference",
+        "run",
+        "coverage",
+        "review"
+      ]
+    },
+    "document_version_id": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "evidence_refs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+      }
+    },
+    "method": {
+      "type": "string"
+    },
+    "confidence": {
+      "type": [
+        "number",
+        "null"
+      ]
+    },
+    "status": {
+      "enum": [
+        "confirmed",
+        "candidate",
+        "needs_review",
+        "rejected"
+      ]
+    },
+    "tier": {
+      "enum": [
+        "EXTRACTED",
+        "INFERRED",
+        "AMBIGUOUS"
+      ]
+    },
+    "origin": {
+      "enum": [
+        "stored",
+        "structural"
+      ]
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "attributes": {
+      "type": "object"
+    }
+  }
+}

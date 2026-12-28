@@ -1,0 +1,45 @@
+# Docling Serve on a separate GPU machine, used by Eidos over HTTP.
+#   cp .env.example .env   # set DOCLING_API_KEY (and GPU / workers)
+#   docker compose up -d
+#   curl -H "X-Api-Key: $DOCLING_API_KEY" http://localhost:5001/health
+# Requirements: NVIDIA driver >= 550.54, nvidia-container-toolkit, Docker Compose v2.
+services:
+  docling:
+    image: ${DOCLING_IMAGE:-quay.io/docling-project/docling-serve-cu128:v1.41.0}
+    container_name: docling-serve
+    restart: unless-stopped
+    ports: ["${DOCLING_BIND:-0.0.0.0}:${DOCLING_PORT:-5001}:5001"]
+    environment:
+      DOCLING_SERVE_API_KEY: ${DOCLING_API_KEY:?set DOCLING_API_KEY in .env}
+      # parallel conversions on this machine; match Eidos profile concurrency.docling to it
+      DOCLING_SERVE_ENG_LOC_NUM_WORKERS: ${DOCLING_WORKERS:-4}
+      DOCLING_SERVE_MAX_SYNC_WAIT: "${DOCLING_MAX_SYNC_WAIT:-1800}"
+      DOCLING_SERVE_LOAD_MODELS_AT_BOOT: "true"
+      DOCLING_SERVE_ENABLE_UI: "${DOCLING_ENABLE_UI:-false}"
+      DOCLING_SERVE_ENABLE_API_DOCS: "${DOCLING_ENABLE_API_DOCS:-false}"
+      HF_HOME: /hf
+      NVIDIA_VISIBLE_DEVICES: ${DOCLING_GPUS:-all}
+    volumes:
+      # The image ships its models here. A named volume is filled with them on first start and keeps any
+      # model added later (e.g. code_formula for formula enrichment, see README) across upgrades/restarts.
+      - docling_models:/opt/app-root/src/.cache/docling/models
+      - docling_hf:/hf
+      # Granite Docling v2 (VLM pipeline preset granite_docling_v2_500m) is not in the image. Download it once
+      # (config.json, model.safetensors, tokenizer files directly in the folder) and set GRANITE_DOCLING_V2_DIR.
+      - ${GRANITE_DOCLING_V2_DIR:?set GRANITE_DOCLING_V2_DIR in .env}:/opt/app-root/src/.cache/docling/models/ibm-granite--granite-docling-v2-500m:ro
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  docling_models:
+  docling_hf:

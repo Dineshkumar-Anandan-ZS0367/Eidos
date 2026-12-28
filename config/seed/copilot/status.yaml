@@ -1,0 +1,477 @@
+# BOQ Copilot - Phase 6/7 (docs/Accuracy-Enrich/copilot-evidence.md Parts 10, 13, 14).
+# copilot_status: spec answer statuses mapped from the internal ones (eidos.copilot.status.spec_status), labels and
+#   colours, the confidence-factor settings and per-domain acceptance thresholds read by eidos.copilot.validation
+#   (null = the copilot_validation_policy min_confidence, i.e. today's behaviour until calibrated), the usage stage
+#   per pipeline step (eidos.copilot.budget.stage) and the extra traceability-export columns.
+# copilot_evaluation: answer-key formats and metric settings of eidos.copilot.evaluation (eidos copilot-eval).
+# Code defaults (eidos.copilot.status.STATUS_DEFAULTS / eidos.copilot.evaluation.EVAL_DEFAULTS) are identical
+# (tests/copilot_eval asserts it); a missing ruleset behaves the same. Neither ruleset is part of the answer-cache key.
+rulesets:
+- ruleset_key: copilot_status
+  version: 1
+  description: BOQ Copilot - spec answer statuses (Part 10.3), confidence factors, per-domain acceptance, usage stages
+  rules:
+  - id: defaults
+    then:
+      statuses:
+      - ANSWERED
+      - NEEDS_MORE_EVIDENCE
+      - CONFLICTING_EVIDENCE
+      - NEEDS_HUMAN_REVIEW
+      - NOT_APPLICABLE
+      - NOT_FOUND
+      - CALCULATION_ERROR
+      labels:
+        ANSWERED: Answered
+        NEEDS_MORE_EVIDENCE: Needs more evidence
+        CONFLICTING_EVIDENCE: Conflicting evidence
+        NEEDS_HUMAN_REVIEW: Needs human review
+        NOT_APPLICABLE: Not applicable
+        NOT_FOUND: Not found
+        CALCULATION_ERROR: Calculation error
+      styles:
+        ANSWERED:
+          bg: '#E2EFDA'
+          fg: '#375623'
+          border: '#70AD47'
+        NEEDS_MORE_EVIDENCE:
+          bg: '#FFF2CC'
+          fg: '#7F6000'
+          border: '#BF9000'
+        CONFLICTING_EVIDENCE:
+          bg: '#F8CBAD'
+          fg: '#843C0C'
+          border: '#C55A11'
+        NEEDS_HUMAN_REVIEW:
+          bg: '#FFEB9C'
+          fg: '#7F6000'
+          border: '#BF9000'
+        NOT_APPLICABLE:
+          bg: '#F2F2F2'
+          fg: '#7F7F7F'
+          border: '#BFBFBF'
+        NOT_FOUND:
+          bg: '#EDEDED'
+          fg: '#595959'
+          border: '#A6A6A6'
+        CALCULATION_ERROR:
+          bg: '#FFC7CE'
+          fg: '#9C0006'
+          border: '#C00000'
+      human_decisions:
+        approved: ANSWERED
+        rejected: NEEDS_HUMAN_REVIEW
+      not_applicable_actions:
+      - not_applicable
+      - keep
+      requirement_status_map:
+        not_applicable: NOT_APPLICABLE
+        skipped_existing: NOT_APPLICABLE
+      no_answer_status: NEEDS_MORE_EVIDENCE
+      calculation_error:
+        from_statuses:
+        - needs_review
+        error_kinds:
+        - calc
+        - compute
+        - claimed_value_mismatch
+        - non_numeric
+        - unit
+        failed_checks:
+        - arithmetic_check
+      more_evidence:
+        from_statuses:
+        - not_found
+        - needs_review
+        decisions:
+        - missing
+        only_without_value: true
+      status_map:
+        supported: ANSWERED
+        calculated: ANSWERED
+        approved: ANSWERED
+        needs_review: NEEDS_HUMAN_REVIEW
+        conflict: CONFLICTING_EVIDENCE
+        not_found: NOT_FOUND
+        rejected: NEEDS_HUMAN_REVIEW
+        pending: NEEDS_MORE_EVIDENCE
+      default_status: NEEDS_HUMAN_REVIEW
+      review_statuses:
+      - NEEDS_HUMAN_REVIEW
+      - CONFLICTING_EVIDENCE
+      - CALCULATION_ERROR
+      confidence_factors:
+        relevance_roles:
+        - support
+        - calc_input
+        unit_assumed_score: 0.5
+        ambiguity_flag_floor: 0.5
+      acceptance:
+        min_confidence: null
+        min_factors: {}
+        by_domain: {}
+      domain_aliases: {}
+      usage_stage_of_node:
+        plan: query_generation
+        plan_queries: query_generation
+        follow_up: query_generation
+        retrieve: retrieval
+        orchestrate: retrieval
+        execute_queries: retrieval
+        census: llm_reasoning
+        adjudicate: llm_reasoning
+        sufficiency: llm_reasoning
+        compute_plan: llm_reasoning
+        compute_fill: llm_reasoning
+        compute_gap: llm_reasoning
+        investigate: vision
+        compute: calculation
+        validate: calculation
+      traceability_columns:
+      - Answer status
+      - Confidence factors
+- ruleset_key: copilot_status
+  version: 2
+  description: 'BOQ Copilot - spec answer statuses (Part 10.3), confidence factors, per-domain acceptance, usage stages (v2:
+    NOT_RUN for cells never executed, EXISTING_KEPT for values already in the sheet)'
+  rules:
+  - id: defaults
+    then:
+      labels:
+        NOT_RUN: Not run yet
+        ANSWERED: Answered
+        NOT_FOUND: Not found
+        EXISTING_KEPT: Existing value kept
+        NOT_APPLICABLE: Not applicable
+        CALCULATION_ERROR: Calculation error
+        NEEDS_HUMAN_REVIEW: Needs human review
+        NEEDS_MORE_EVIDENCE: Needs more evidence
+        CONFLICTING_EVIDENCE: Conflicting evidence
+      styles:
+        NOT_RUN:
+          bg: '#FFFFFF'
+          fg: '#7F7F7F'
+          border: '#7F7F7F'
+        ANSWERED:
+          bg: '#E2EFDA'
+          fg: '#375623'
+          border: '#70AD47'
+        NOT_FOUND:
+          bg: '#EDEDED'
+          fg: '#595959'
+          border: '#A6A6A6'
+        EXISTING_KEPT:
+          bg: '#DDEBF7'
+          fg: '#1F4E78'
+          border: '#5B9BD5'
+        NOT_APPLICABLE:
+          bg: '#F2F2F2'
+          fg: '#7F7F7F'
+          border: '#BFBFBF'
+        CALCULATION_ERROR:
+          bg: '#FFC7CE'
+          fg: '#9C0006'
+          border: '#C00000'
+        NEEDS_HUMAN_REVIEW:
+          bg: '#FFEB9C'
+          fg: '#7F6000'
+          border: '#BF9000'
+        NEEDS_MORE_EVIDENCE:
+          bg: '#FFF2CC'
+          fg: '#7F6000'
+          border: '#BF9000'
+        CONFLICTING_EVIDENCE:
+          bg: '#F8CBAD'
+          fg: '#843C0C'
+          border: '#C55A11'
+      statuses:
+      - ANSWERED
+      - NEEDS_MORE_EVIDENCE
+      - CONFLICTING_EVIDENCE
+      - NEEDS_HUMAN_REVIEW
+      - NOT_APPLICABLE
+      - NOT_FOUND
+      - CALCULATION_ERROR
+      - NOT_RUN
+      - EXISTING_KEPT
+      acceptance:
+        by_domain: {}
+        min_factors: {}
+        min_confidence: null
+      status_map:
+        pending: NEEDS_MORE_EVIDENCE
+        approved: ANSWERED
+        conflict: CONFLICTING_EVIDENCE
+        rejected: NEEDS_HUMAN_REVIEW
+        not_found: NOT_FOUND
+        supported: ANSWERED
+        calculated: ANSWERED
+        needs_review: NEEDS_HUMAN_REVIEW
+      more_evidence:
+        decisions:
+        - missing
+        from_statuses:
+        - not_found
+        - needs_review
+        only_without_value: true
+      default_status: NEEDS_HUMAN_REVIEW
+      domain_aliases: {}
+      human_decisions:
+        approved: ANSWERED
+        rejected: NEEDS_HUMAN_REVIEW
+      review_statuses:
+      - NEEDS_HUMAN_REVIEW
+      - CONFLICTING_EVIDENCE
+      - CALCULATION_ERROR
+      no_answer_status: NOT_RUN
+      calculation_error:
+        error_kinds:
+        - calc
+        - compute
+        - claimed_value_mismatch
+        - non_numeric
+        - unit
+        failed_checks:
+        - arithmetic_check
+        from_statuses:
+        - needs_review
+      confidence_factors:
+        relevance_roles:
+        - support
+        - calc_input
+        unit_assumed_score: 0.5
+        ambiguity_flag_floor: 0.5
+      usage_stage_of_node:
+        plan: query_generation
+        census: llm_reasoning
+        compute: calculation
+        retrieve: retrieval
+        validate: calculation
+        follow_up: query_generation
+        adjudicate: llm_reasoning
+        compute_gap: llm_reasoning
+        investigate: vision
+        orchestrate: retrieval
+        sufficiency: llm_reasoning
+        compute_fill: llm_reasoning
+        compute_plan: llm_reasoning
+        plan_queries: query_generation
+        execute_queries: retrieval
+      traceability_columns:
+      - Answer status
+      - Confidence factors
+      not_applicable_actions:
+      - not_applicable
+      - keep
+      requirement_status_map:
+        not_applicable: NOT_APPLICABLE
+        skipped_existing: EXISTING_KEPT
+- ruleset_key: copilot_status
+  version: 3
+  description: 'BOQ Copilot - spec answer statuses (Part 10.3), confidence factors, per-domain acceptance, usage stages (v2:
+    NOT_RUN for cells never executed, EXISTING_KEPT for values already in the sheet) (v3: the keep action is EXISTING_KEPT,
+    not NOT_APPLICABLE)'
+  rules:
+  - id: defaults
+    then:
+      statuses:
+      - ANSWERED
+      - NEEDS_MORE_EVIDENCE
+      - CONFLICTING_EVIDENCE
+      - NEEDS_HUMAN_REVIEW
+      - NOT_APPLICABLE
+      - NOT_FOUND
+      - CALCULATION_ERROR
+      - NOT_RUN
+      - EXISTING_KEPT
+      labels:
+        ANSWERED: Answered
+        NEEDS_MORE_EVIDENCE: Needs more evidence
+        CONFLICTING_EVIDENCE: Conflicting evidence
+        NEEDS_HUMAN_REVIEW: Needs human review
+        NOT_APPLICABLE: Not applicable
+        NOT_FOUND: Not found
+        CALCULATION_ERROR: Calculation error
+        NOT_RUN: Not run yet
+        EXISTING_KEPT: Existing value kept
+      styles:
+        ANSWERED:
+          bg: '#E2EFDA'
+          fg: '#375623'
+          border: '#70AD47'
+        NEEDS_MORE_EVIDENCE:
+          bg: '#FFF2CC'
+          fg: '#7F6000'
+          border: '#BF9000'
+        CONFLICTING_EVIDENCE:
+          bg: '#F8CBAD'
+          fg: '#843C0C'
+          border: '#C55A11'
+        NEEDS_HUMAN_REVIEW:
+          bg: '#FFEB9C'
+          fg: '#7F6000'
+          border: '#BF9000'
+        NOT_APPLICABLE:
+          bg: '#F2F2F2'
+          fg: '#7F7F7F'
+          border: '#BFBFBF'
+        NOT_FOUND:
+          bg: '#EDEDED'
+          fg: '#595959'
+          border: '#A6A6A6'
+        CALCULATION_ERROR:
+          bg: '#FFC7CE'
+          fg: '#9C0006'
+          border: '#C00000'
+        NOT_RUN:
+          bg: '#FFFFFF'
+          fg: '#7F7F7F'
+          border: '#7F7F7F'
+        EXISTING_KEPT:
+          bg: '#DDEBF7'
+          fg: '#1F4E78'
+          border: '#5B9BD5'
+      human_decisions:
+        approved: ANSWERED
+        rejected: NEEDS_HUMAN_REVIEW
+      not_applicable_actions:
+      - not_applicable
+      existing_actions:
+      - keep
+      requirement_status_map:
+        not_applicable: NOT_APPLICABLE
+        skipped_existing: EXISTING_KEPT
+      no_answer_status: NOT_RUN
+      calculation_error:
+        from_statuses:
+        - needs_review
+        error_kinds:
+        - calc
+        - compute
+        - claimed_value_mismatch
+        - non_numeric
+        - unit
+        failed_checks:
+        - arithmetic_check
+      more_evidence:
+        from_statuses:
+        - not_found
+        - needs_review
+        decisions:
+        - missing
+        only_without_value: true
+      status_map:
+        supported: ANSWERED
+        calculated: ANSWERED
+        approved: ANSWERED
+        needs_review: NEEDS_HUMAN_REVIEW
+        conflict: CONFLICTING_EVIDENCE
+        not_found: NOT_FOUND
+        rejected: NEEDS_HUMAN_REVIEW
+        pending: NEEDS_MORE_EVIDENCE
+      default_status: NEEDS_HUMAN_REVIEW
+      review_statuses:
+      - NEEDS_HUMAN_REVIEW
+      - CONFLICTING_EVIDENCE
+      - CALCULATION_ERROR
+      confidence_factors:
+        relevance_roles:
+        - support
+        - calc_input
+        unit_assumed_score: 0.5
+        ambiguity_flag_floor: 0.5
+      acceptance:
+        min_confidence: null
+        min_factors: {}
+        by_domain: {}
+      domain_aliases: {}
+      usage_stage_of_node:
+        plan: query_generation
+        plan_queries: query_generation
+        follow_up: query_generation
+        retrieve: retrieval
+        orchestrate: retrieval
+        execute_queries: retrieval
+        census: llm_reasoning
+        adjudicate: llm_reasoning
+        sufficiency: llm_reasoning
+        compute_plan: llm_reasoning
+        compute_fill: llm_reasoning
+        compute_gap: llm_reasoning
+        investigate: vision
+        compute: calculation
+        validate: calculation
+      traceability_columns:
+      - Answer status
+      - Confidence factors
+- ruleset_key: copilot_evaluation
+  version: 1
+  description: BOQ Copilot - evaluation harness (answer-key formats, metric settings)
+  rules:
+  - id: defaults
+    then:
+      status_aliases:
+        value: value
+        value from evidence: value
+        answered: value
+        not in evidence: not_in_evidence
+        not_in_evidence: not_in_evidence
+        not found: not_in_evidence
+        not_found: not_in_evidence
+        not applicable: not_applicable
+        not_applicable: not_applicable
+        n/a: not_applicable
+        existing: existing
+        existing kept: existing
+        keep: existing
+      default_tolerance: 0
+      exact_rel_tol: 1.0e-09
+      not_found_statuses:
+      - NOT_FOUND
+      - NEEDS_MORE_EVIDENCE
+      zero_ok_for_not_applicable: true
+      applicability_na_actions:
+      - not_applicable
+      traceability_roles:
+      - support
+      - calc_input
+      calculated_bases:
+      - calculated
+      - aggregated
+      csv_columns:
+        sheet: sheet
+        cell: cell
+        row: row
+        column: column
+        expected: expected
+        status: status
+        tolerance: tolerance
+        unit: unit
+        pages: pages
+        basis: basis
+        domain: domain
+        confidence: confidence
+        description: description
+      xlsx_formats:
+      - name: answer_key_wide
+        sheet: Answer key
+        row_column: Row
+        status_column: Key status
+        value_columns:
+          Key R-0: R-0
+          Key R-1: R-1
+        unit_column: Unit
+        pages_column: Evidence pages
+        basis_columns:
+        - Basis
+        - Reasoning
+        confidence_column: Confidence
+        description_columns:
+        - SR
+        - Item
+        - Class
+        - Size (in)
+        - Rating/Sch
+        target_sheet: null
+        domain: piping
+      report_max_cells: 60

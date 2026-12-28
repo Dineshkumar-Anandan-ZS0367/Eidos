@@ -1,0 +1,198 @@
+# Stages 70 (references) and 75 (entities): identifier patterns, entity patterns, resolution policy.
+# kind: pattern rules are scanned with finditer; the named group `id` (references) / `tag` (entities) is the
+# token. Earlier priority claims a character span first.
+rulesets:
+  - ruleset_key: reference_patterns
+    version: 1
+    description: Document / specification / standard identifiers in text -> document_references
+    rules:
+      - id: params
+        kind: params
+        then:
+          normalize: {upper: true, dash_chars: '‐‑‒–—―−', remove: '\s'}
+          fuzzy_scorer: ratio              # rapidfuzz.fuzz.<scorer>
+          fuzzy_min_score: 90              # candidates below this are not listed
+          max_candidates: 5
+          skip_self: true                  # a page's own document number is not a reference
+          max_refs_per_page: 300
+          default_reference_type: document
+          scan_full_text: true             # also scan pages.full_text for identifiers not found in objects
+          scan_exclude_object_types: [document_metadata, diagram_summary]
+      - {id: job_datasheet, kind: pattern, priority: 10, pattern: '(?<![\w-])(?P<id>[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-DS-\d{3,5}(?:-\d{1,3})?)(?![\w-])', then: {reference_type: datasheet}}
+      - {id: job_spec, kind: pattern, priority: 11, pattern: '(?<![\w-])(?P<id>[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-SP-\d{3,5}(?:-\d{1,3})?)(?![\w-])', then: {reference_type: specification}}
+      - {id: job_list, kind: pattern, priority: 12, pattern: '(?<![\w-])(?P<id>[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-LL-\d{3,5}(?:-\d{1,3})?)(?![\w-])', then: {reference_type: list}}
+      - {id: job_other_doc, kind: pattern, priority: 13, pattern: '(?<![\w-])(?P<id>[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-[A-Z]{2}-\d{3,5}(?:-\d{1,3})?)(?![\w-])', then: {reference_type: document}}
+      - {id: job_drawing, kind: pattern, priority: 14, pattern: '(?<![\w-])(?P<id>[A-Z]\d{3}-\d{3}-\d{2}-\d{2}-\d{3,5}(?:-\d{1,3})?)(?![\w-])', then: {reference_type: drawing}}
+      - {id: eil_std_drawing, kind: pattern, priority: 20, pattern: '(?<![\w-])(?P<id>7-\d{2}-\d{4})(?![\w-])', then: {reference_type: standard_drawing}}
+      - {id: eil_itp, kind: pattern, priority: 21, pattern: '(?<![\w-])(?P<id>6-81-\d{4})(?![\w-])', then: {reference_type: itp}}
+      - {id: eil_std_spec, kind: pattern, priority: 22, pattern: '(?<![\w-])(?P<id>6-\d{2}-\d{4})(?![\w-])', then: {reference_type: specification}}
+      - {id: eil_format, kind: pattern, priority: 23, pattern: '(?<![\w-])(?P<id>3-\d{2}-\d{4})(?![\w-])', then: {reference_type: format}}
+      - {id: eil_other, kind: pattern, priority: 24, pattern: '(?<![\w.-])(?P<id>[1-9]-\d{2}-\d{4})(?![\w-])', then: {reference_type: document}}
+      - id: indian_standard
+        kind: pattern
+        priority: 30
+        pattern: '(?<![\w])(?P<id>IS\s?:\s?\d{2,5}(?:\s?\(PART[\s-]?[IVX\d]+\))?|IS\s\d{3,5}(?!\s?(?:MM|M|CM|KG|NOS?|%|°))(?:\s?\(PART[\s-]?[IVX\d]+\))?)(?![\w])'
+        then: {reference_type: standard, normalize_remove: '[\s:]'}
+      - id: intl_standard
+        kind: pattern
+        priority: 31
+        pattern: '(?<![\w])(?P<id>(?:API|ASME|ANSI|ASTM|BS\s?EN|BS|ISO|IEC|IEEE|NFPA|DIN|MSS|AWS|TEMA|OISD|NACE)(?:\s?[:\-]\s?|\s)(?:(?:STD|SP|RP|SEC(?:TION)?)[.\-]?\s?)?[A-Z]{0,2}\d{1,5}(?:\.\d{1,3})*[A-Z]{0,2}(?:[-/]\d{1,4})?)(?![\w])'
+        then: {reference_type: standard, normalize_remove: '[\s:]'}
+
+  - ruleset_key: entity_patterns
+    version: 1
+    description: Entity mentions in object text (tags reuse tag_patterns; documents/standards reuse reference_patterns)
+    rules:
+      - id: params
+        kind: params
+        then:
+          scan_exclude_object_types: [document_metadata, diagram_summary, table, title_block, datasheet]
+          max_mentions_per_object: 60
+          scan_page_text_when_no_objects: true
+          reference_type_entity:            # DocumentReference.reference_type -> entity_type
+            drawing: document
+            datasheet: document
+            specification: document
+            standard_drawing: document
+            itp: document
+            list: document
+            format: document
+            document: document
+            standard: standard
+      - {id: tags, kind: include_ruleset, ruleset: tag_patterns}
+      - {id: material_ss, kind: pattern, priority: 60, pattern: '(?<![\w])(?P<tag>SS\s?3\d{2}[LH]?|DUPLEX\s+SS|SUPER\s+DUPLEX)(?![\w])', then: {entity_type: material, confidence: 0.6}}
+      - {id: material_named, kind: pattern, priority: 61, pattern: '(?<![\w])(?P<tag>CARBON\s+STEEL|STAINLESS\s+STEEL|ALLOY\s+STEEL|HDPE|GRP|FRP|CPVC|UPVC|DUCTILE\s+IRON|CAST\s+IRON)(?![\w])', flags: i, then: {entity_type: material, confidence: 0.55}}
+      - {id: material_astm_grade, kind: pattern, priority: 62, pattern: '(?<![\w])(?P<tag>(?:ASTM\s?)?A\s?\d{2,4}\s?GR(?:ADE|\.)?\s?[A-Z0-9]{1,4})(?![\w])', flags: i, then: {entity_type: material, confidence: 0.6}}
+
+  - ruleset_key: entity_resolution
+    version: 1
+    description: Conservative entity resolution (exact identifier + compatible type merges; variants are only flagged)
+    rules:
+      - id: params
+        kind: params
+        then:
+          type_groups:
+            equipment: [equipment, pump, compressor, blower, vessel, drum, tank, column, reactor, heat_exchanger, air_cooler, heater, filter, strainer, package, agitator, ejector, motor_driven_equipment]
+            instrument: [instrument, transmitter, indicator, gauge, controller, switch, analyzer, sensor, flow_element]
+            valve: [valve, control_valve, safety_valve, on_off_valve, check_valve, manual_valve]
+            line: [line, pipe]
+            electrical: [electrical_equipment, motor, transformer, breaker, switchgear, panel, bus, cable, generator, ups, battery]
+            document: [document, drawing, datasheet, specification, standard_drawing, itp, list, format]
+            standard: [standard]
+            material: [material]
+            nozzle: [nozzle]
+            structure: [structure, foundation, building, pipe_rack]
+          generic_types: [equipment, instrument, valve, line, electrical_equipment, document, structure]
+          document_entity_type: document          # title-block / TOC / referenced documents
+          datasheet_item_entity_type: equipment   # datasheet ITEM NO. -> entity type
+          expand_alternatives_groups: [equipment, instrument, valve]   # P-101A/B -> P-101A, P-101B
+          variant_exclude_groups: [document, standard]                 # never flag doc numbers as variants
+          alternatives_regex: '^(?P<base>.*?\d)\s?(?P<alts>[A-Z](?:\s?/\s?[A-Z])+)$'
+          variant_strip_patterns: ['^\d{3}-']
+          confusables: {O: '0', I: '1', S: '5', B: '8', Z: '2', Q: '0'}
+          variant_confidence: 0.6
+          max_appearances: 50
+          max_evidence_per_relationship: 5
+          create_document_entities_for_toc: true
+
+  # ------------------------------------------------------------------------------------------------------
+  # Entity graph edges written by the entities stage through eidos.graph.add_edge (stage "entities"):
+  #   MENTIONED_IN entity -> page   identifiers found only in pages.full_text (no object holds them)
+  #   DEPICTED_IN  entity -> view   objects linked to the entity with an IN_VIEW edge or inside a view region
+  #   SAME_ENTITY_AS entity -> entity   rule-based alias proposals (INFERRED / candidate; AMBIGUOUS when several
+  #                                     canonicals compete) + entity_resolution rows. Nothing is merged.
+  #   CONNECTED_TO (or the VLM type when it is an edge_type) canonical -> canonical  VLM relationships rewired
+  - ruleset_key: entity_graph
+    version: 1
+    description: Entity graph edges - page mentions, DEPICTED_IN, rule-based aliases with co-occurrence veto, VLM rewire
+    rules:
+      - id: params
+        kind: params
+        then:
+          page_mentions: true               # MENTIONED_IN entity -> page for mentions without an object
+          scan_page_text_residual: true     # also scan full_text of pages WITH objects for identifiers no object holds
+          max_page_mentions_per_page: 200
+          view_region_types: [view]         # agent A's view regions (region_type view)
+          view_containment: center          # object bbox centre inside the view bbox; the smallest view wins
+          alias:
+            enabled: true
+            min_length: 4                   # the contained (base) identifier, normalized
+            require_digits: true            # both identifiers carry digit runs ...
+            equal_digit_runs: true          # ... and the runs are equal (P-101 vs PUMP P-101; never P-101 vs P-1010)
+            token_boundary: true            # the base must equal whole tokens of the longer name (P-101 is not in P-101A)
+            token_split_regex: '[\s,;:()\[\]]+'
+            max_span_tokens: 6
+            wildcard_groups: [unknown]      # type groups compatible with every group
+            include_vlm_candidates: true    # unresolved VLM candidates may be proposed as aliases too
+            veto: [object, view, row]       # never propose two identifiers seen in the same object / view / table row
+            confidence: 0.75                # INFERRED, status candidate
+            ambiguous_confidence: 0.3       # several bases compete -> AMBIGUOUS, needs_review (+ review item)
+          vlm_rewire:
+            enabled: true
+            fallback_edge_type: CONNECTED_TO   # used when the VLM type is not an entity->entity edge_type
+            require_both_resolved: false       # true: only when both ends have a canonical entity
+
+  # ------------------------------------------------------------------------------------------------------
+  # Specifications (entities stage): datasheet_field objects and table cells whose header path names a property
+  # -> SPECIFIED_BY entity -> object / cell with {property, value_raw, value_normalized, unit}. Different
+  # normalized values for one entity + property -> CONFLICTS_WITH between the two sources + a review item
+  # (all values are kept). kind: property rules - data {label, key, section}; first match wins.
+  - ruleset_key: spec_properties
+    version: 1
+    description: Property names of datasheet fields / table columns, value normalization and conflict policy
+    rules:
+      - id: params
+        kind: params
+        then:
+          enabled: true
+          datasheet_field_types: [datasheet_field]
+          datasheet_types: [datasheet]
+          scan_tables: true                 # table rows: entity identifiers in the row x property columns
+          number_regex: '(?P<num>[-+]?\d+(?:[.,]\d+)?)'
+          header_unit_regex: '[\(\[](?P<unit>[^\)\]]{1,16})[\)\]]'
+          numeric_rel_tolerance: 0.001
+          max_conflict_pairs: 10            # per entity + property
+          units:                            # unit alias (lower case, no spaces) -> [canonical unit, factor]
+            m3/h: [m3/h, 1]
+            m³/h: [m3/h, 1]
+            m3/hr: [m3/h, 1]
+            cum/h: [m3/h, 1]
+            l/s: [m3/h, 3.6]
+            l/min: [m3/h, 0.06]
+            lpm: [m3/h, 0.06]
+            bar: [bar, 1]
+            barg: [barg, 1]
+            bar(g): [barg, 1]
+            bara: [bar, 1]
+            kg/cm2: [bar, 0.980665]
+            kg/cm2g: [barg, 0.980665]
+            kg/cm2(g): [barg, 0.980665]
+            kpa: [bar, 0.01]
+            kpag: [barg, 0.01]
+            mpa: [bar, 10]
+            psi: [bar, 0.0689476]
+            psig: [barg, 0.0689476]
+            degc: [degC, 1]
+            °c: [degC, 1]
+            deg.c: [degC, 1]
+            kw: [kW, 1]
+            hp: [kW, 0.7457]
+            rpm: [rpm, 1]
+            m: [m, 1]
+            mm: [m, 0.001]
+            kg: [kg, 1]
+            t: [kg, 1000]
+            v: [V, 1]
+            kv: [V, 1000]
+      - {id: npsh, kind: property, priority: 9, when: {field: label, regex: '\bNPSH', flags: i}, then: {property: npsh}}
+      - {id: capacity, kind: property, priority: 10, when: {field: label, regex: '\b(?:capacity|flow(?:\s*rate)?|rated\s+flow)\b', flags: i}, then: {property: capacity}}
+      - {id: head, kind: property, priority: 11, when: {field: label, regex: '\b(?:differential\s+head|total\s+head|head)\b', flags: i}, then: {property: head}}
+      - {id: design_pressure, kind: property, priority: 12, when: {field: label, regex: '\bdesign\s+press', flags: i}, then: {property: design_pressure}}
+      - {id: operating_pressure, kind: property, priority: 13, when: {field: label, regex: '\b(?:operating|working)\s+press|\bdischarge\s+press', flags: i}, then: {property: operating_pressure}}
+      - {id: design_temperature, kind: property, priority: 14, when: {field: label, regex: '\bdesign\s+temp', flags: i}, then: {property: design_temperature}}
+      - {id: operating_temperature, kind: property, priority: 15, when: {field: label, regex: '\b(?:operating|pumping)\s+temp', flags: i}, then: {property: operating_temperature}}
+      - {id: power, kind: property, priority: 16, when: {field: label, regex: '\b(?:motor\s+rating|rated\s+power|power|kw\s+rating)\b', flags: i}, then: {property: power}}
+      - {id: speed, kind: property, priority: 17, when: {field: label, regex: '\b(?:speed|rpm)\b', flags: i}, then: {property: speed}}
+      - {id: material, kind: property, priority: 18, when: {field: label, regex: '\b(?:material|moc)\b', flags: i}, then: {property: material}}
+      - {id: voltage, kind: property, priority: 19, when: {field: label, regex: '\bvoltage\b', flags: i}, then: {property: voltage}}
+      - {id: weight, kind: property, priority: 20, when: {field: label, regex: '\bweight\b', flags: i}, then: {property: weight}}

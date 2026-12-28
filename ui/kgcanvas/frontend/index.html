@@ -1,0 +1,229 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>kg_canvas</title>
+<style>
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; font-family: "Source Sans Pro", sans-serif; }
+  #wrap { position: relative; width: 100%; height: 100%; border-radius: 8px; overflow: hidden; }
+  #cy { position: absolute; inset: 0; }
+  #bar { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; z-index: 5; }
+  #bar button { border: 1px solid rgba(128,128,128,.35); background: rgba(30,36,42,.85); color: #e6e9ec;
+                border-radius: 6px; padding: 3px 9px; font-size: 12px; cursor: pointer; }
+  #bar button:hover { border-color: #3cc9b5; }
+  #tip { position: absolute; pointer-events: none; z-index: 6; display: none; max-width: 340px; padding: 5px 8px;
+         border-radius: 6px; font-size: 12px; line-height: 1.35; background: rgba(15,19,22,.95); color: #e6e9ec;
+         border: 1px solid rgba(60,201,181,.6); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+  #tip .g { opacity: .7; font-size: 11px; }
+  #hint { position: absolute; left: 10px; bottom: 8px; font-size: 11px; opacity: .55; z-index: 5; color: #e6e9ec; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="cy"></div>
+  <div id="bar">
+    <button id="bFit" title="Fit everything into view">Fit</button>
+    <button id="bLayout" title="Re-arrange the whole canvas">Re-arrange</button>
+    <button id="bIn" title="Zoom in">+</button>
+    <button id="bOut" title="Zoom out">−</button>
+  </div>
+  <div id="tip"></div>
+  <div id="hint">click = details · double-click = expand · right-click = remove · drag to move</div>
+</div>
+<script src="cytoscape.min.js"></script>
+<script>
+// ---------------------------------------------------------------- Streamlit component protocol (no npm lib)
+function post(type, data) { window.parent.postMessage(Object.assign({isStreamlitMessage: true, type: type}, data), "*"); }
+function setValue(v) { post("streamlit:setComponentValue", {value: v, dataType: "json"}); }
+function setHeight(h) { post("streamlit:setFrameHeight", {height: h}); }
+
+let cy = null, lastStyleKey = "", lastRelayout = null, lastFit = null, height = 640, theme = {};
+let tapTimer = null;
+
+function send(action, id, extra) { setValue(Object.assign({action: action, id: id, ts: Date.now()}, extra || {})); }
+
+function styleJson(args) {
+  const groups = (args.styles && args.styles.groups) || {};
+  const tiers = (args.styles && args.styles.tiers) || {};
+  const text = theme.textColor || "#e6e9ec";
+  const primary = theme.primaryColor || "#3cc9b5";
+  const s = [
+    {selector: "node", style: {
+      "label": "data(name)", "color": text, "font-size": 10, "text-valign": "bottom", "text-halign": "center",
+      "text-margin-y": 4, "text-wrap": "ellipsis", "text-max-width": 150, "width": 26, "height": 26,
+      "background-color": "#64748b", "border-width": 1, "border-color": "rgba(255,255,255,.25)",
+      "text-outline-width": 2, "text-outline-color": theme.backgroundColor || "#0f1316"}},
+    {selector: "edge", style: {
+      "width": 1.4, "curve-style": "bezier", "target-arrow-shape": "triangle", "arrow-scale": 0.8,
+      "line-color": "#94a3b8", "target-arrow-color": "#94a3b8", "opacity": 0.85,
+      "label": args.show_labels ? "data(name)" : "", "font-size": 8, "color": text, "text-rotation": "autorotate",
+      "text-outline-width": 2, "text-outline-color": theme.backgroundColor || "#0f1316", "text-opacity": 0.8}},
+    {selector: "node:selected", style: {"border-width": 4, "border-color": primary, "width": 34, "height": 34}},
+    {selector: "edge.hl", style: {"width": 2.6, "opacity": 1, "z-index": 9, "label": "data(name)", "font-size": 9}},
+    {selector: "node.fresh", style: {"border-width": 3, "border-color": "#facc15"}},
+    {selector: "edge:selected", style: {"width": 3.2, "line-color": primary, "target-arrow-color": primary}},
+  ];
+  for (const [g, st] of Object.entries(groups)) {
+    s.push({selector: `node[group = "${g}"]`, style: {"background-color": st.color, "shape": st.shape || "ellipse",
+            "width": st.size || 26, "height": st.size || 26}});
+  }
+  s.push({selector: 'node[group = "More"]', style: {"border-style": "dashed", "border-width": 2,
+          "border-color": "#94a3b8", "font-style": "italic"}});
+  for (const [t, st] of Object.entries(tiers)) {
+    s.push({selector: `edge[tier = "${t}"]`, style: {"line-color": st.color, "target-arrow-color": st.color,
+            "line-style": st.line || "solid"}});
+  }
+  return s;
+}
+
+function init() {
+  cy = cytoscape({container: document.getElementById("cy"), elements: [], wheelSensitivity: 0.25,
+                  minZoom: 0.08, maxZoom: 3, boxSelectionEnabled: false});
+  cy.on("tap", "node", (e) => {
+    const id = e.target.id();
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(() => send("select", id), 260);  // a double-click cancels the single click
+  });
+  cy.on("dbltap", "node", (e) => { clearTimeout(tapTimer); send("expand", e.target.id()); });
+  cy.on("tap", "edge", (e) => send("edge", e.target.id()));
+  cy.on("cxttap", "node", (e) => { e.target.remove(); send("remove", e.target.id()); });
+  cy.on("select", "node", (e) => { cy.edges().removeClass("hl"); e.target.connectedEdges().addClass("hl"); });
+  const tip = document.getElementById("tip");
+  cy.on("mouseover", "node", (e) => {
+    const d = e.target.data();
+    tip.innerHTML = `<b>${esc(d.full || d.name)}</b><div class="g">${esc(d.group)}${d.detail ? " · " + esc(d.detail) : ""}` +
+                    `${d.page ? " · page " + d.page : ""}</div>`;
+    tip.style.display = "block";
+  });
+  cy.on("mousemove", (e) => {
+    if (tip.style.display !== "block") return;
+    const p = e.renderedPosition || {x: 0, y: 0};
+    tip.style.left = Math.min(p.x + 14, cy.width() - 300) + "px"; tip.style.top = (p.y + 14) + "px";
+  });
+  cy.on("mouseout", "node", () => { tip.style.display = "none"; });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Delete" || e.key === "Backspace") {
+      const sel = cy.$("node:selected");
+      if (sel.length) { const id = sel[0].id(); sel.remove(); send("remove", id); }
+    }
+  });
+  document.getElementById("bFit").onclick = () => cy.animate({fit: {padding: 40}, duration: 350});
+  document.getElementById("bLayout").onclick = () => relayout(true);
+  document.getElementById("bIn").onclick = () => cy.animate({zoom: cy.zoom() * 1.25, center: {}, duration: 200});
+  document.getElementById("bOut").onclick = () => cy.animate({zoom: cy.zoom() / 1.25, center: {}, duration: 200});
+}
+
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+
+function relayout(animate) {
+  if (!cy.nodes().length) return;
+  const roots = cy.nodes('[group = "Pack"]');
+  const opts = roots.length
+    ? {name: "breadthfirst", directed: false, roots: roots, spacingFactor: 1.1, padding: 40, animate: animate, animationDuration: 450}
+    : {name: "cose", padding: 40, animate: animate, animationDuration: 450, nodeRepulsion: 9000, idealEdgeLength: 90};
+  cy.layout(opts).run();
+}
+
+// place new nodes on a ring/arc around their anchor, facing away from the rest of the graph
+function placeAround(anchor, fresh) {
+  const a = anchor.position();
+  const others = cy.nodes().not(fresh).not(anchor);
+  let base = 0;
+  if (others.length) {
+    const bb = others.boundingBox();
+    base = Math.atan2(a.y - (bb.y1 + bb.y2) / 2, a.x - (bb.x1 + bb.x2) / 2);
+  }
+  const n = fresh.length;
+  const perRing = 18;
+  fresh.forEach((node, i) => {
+    const ring = Math.floor(i / perRing), k = i % perRing, m = Math.min(perRing, n - ring * perRing);
+    const spread = m <= 1 ? 0 : (m <= 6 ? Math.PI * 0.9 : Math.min(2 * Math.PI * (1 - 1 / m), Math.PI * 1.9));
+    const ang = base - spread / 2 + (m <= 1 ? 0 : spread * k / (m - 1));
+    const r = 110 + ring * 75 + Math.min(n, perRing) * 4;
+    node.position({x: a.x + r * Math.cos(ang), y: a.y + r * Math.sin(ang)});
+  });
+}
+
+function render(args) {
+  if (!cy) init();
+  height = args.height || 640;
+  document.getElementById("wrap").style.height = height + "px";
+  document.getElementById("wrap").style.background = theme.secondaryBackgroundColor || "#171d22";
+  const sk = JSON.stringify([args.styles, args.show_labels, theme.textColor, theme.backgroundColor]);
+  if (sk !== lastStyleKey) { cy.style().fromJson(styleJson(args)).update(); lastStyleKey = sk; }
+
+  const el = args.elements || {nodes: [], edges: []};
+  const want = new Set([...el.nodes.map((n) => n.data.id), ...el.edges.map((e) => e.data.id)]);
+  const firstPaint = cy.nodes().length === 0;
+  cy.elements().filter((x) => !want.has(x.id())).remove();
+  const before = new Set(cy.nodes().map((n) => n.id()));
+  const addN = el.nodes.filter((n) => !cy.getElementById(n.data.id).length);
+  const addE = el.edges.filter((e) => !cy.getElementById(e.data.id).length);
+  el.nodes.forEach((n) => { const x = cy.getElementById(n.data.id); if (x.length) x.data(n.data); });
+  cy.nodes().removeClass("fresh");
+  const fresh = cy.add(addN.map((n) => ({group: "nodes", data: n.data})));
+  cy.add(addE.filter((e) => want.has(e.data.source) && want.has(e.data.target))
+             .map((e) => ({group: "edges", data: e.data})));
+
+  if (firstPaint || args.relayout !== lastRelayout && lastRelayout !== null) {
+    relayout(!firstPaint);
+    if (firstPaint) cy.fit(undefined, 40);
+  } else if (fresh.length) {
+    // a brand-new focus (search hit added to the canvas) gets free space to the right of what is there
+    let rest = fresh;
+    if (args.focus && !before.has(args.focus) && fresh.getElementById(args.focus).length) {
+      const f = fresh.getElementById(args.focus);
+      const old = cy.nodes().not(fresh);
+      if (old.length) { const bb = old.boundingBox(); f.position({x: bb.x2 + 260, y: (bb.y1 + bb.y2) / 2}); }
+      else f.position({x: 0, y: 0});
+      before.add(args.focus);
+      rest = fresh.not(f);
+    }
+    // anchor: the node that was expanded, else an existing neighbour of each new node, else the centre
+    const focus = args.focus && before.has(args.focus) ? cy.getElementById(args.focus) : null;
+    const groups = new Map();
+    rest.forEach((nd) => {
+      let anchor = focus;
+      if (!anchor) {
+        const nb = nd.neighborhood("node").filter((x) => before.has(x.id()));
+        anchor = nb.length ? nb[0] : null;
+      }
+      const key = anchor ? anchor.id() : "_";
+      if (!groups.has(key)) groups.set(key, {anchor: anchor, nodes: cy.collection()});
+      groups.get(key).nodes = groups.get(key).nodes.union(nd);
+    });
+    for (const g of groups.values()) {
+      if (g.anchor) placeAround(g.anchor, g.nodes);
+      else g.nodes.layout({name: "grid", boundingBox: cy.extent(), animate: false}).run();
+    }
+    // settle only the new nodes: existing nodes are locked, so the rest of the canvas does not move
+    const old = cy.nodes().not(fresh);
+    old.lock();
+    cy.layout({name: "cose", randomize: false, animate: false, fit: false, nodeRepulsion: 7000,
+               idealEdgeLength: 85, numIter: 500, nodeOverlap: 12, componentSpacing: 60}).run();
+    old.unlock();
+    fresh.addClass("fresh");
+    const view = focus ? focus.union(fresh) : fresh;
+    cy.animate({fit: {eles: view.union(view.neighborhood("node")), padding: 60}, duration: 380,
+                complete: () => { if (cy.zoom() > 1.6) cy.animate({zoom: 1.6, center: {eles: view}, duration: 150}); }});
+  }
+  lastRelayout = args.relayout;
+  if (args.fit !== undefined && args.fit !== lastFit && lastFit !== null) cy.animate({fit: {padding: 40}, duration: 300});
+  lastFit = args.fit;
+  // selection mirrors the Python side
+  const sel = args.selected;
+  cy.$(":selected").forEach((x) => { if (x.id() !== sel) x.unselect(); });
+  if (sel) { const x = cy.getElementById(sel); if (x.length && !x.selected()) x.select(); }
+  setHeight(height);
+}
+
+window.addEventListener("message", (e) => {
+  if (!e.data || e.data.type !== "streamlit:render") return;
+  theme = e.data.theme || theme;
+  try { render(e.data.args || {}); } catch (err) { console.error("kg_canvas", err); }
+});
+post("streamlit:componentReady", {apiVersion: 1});
+</script>
+</body>
+</html>

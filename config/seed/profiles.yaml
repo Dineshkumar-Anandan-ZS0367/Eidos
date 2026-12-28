@@ -1,0 +1,124 @@
+# Processing profiles. Stage code reads these via eidos.registry.get_profile(key).
+profiles:
+  - profile_key: generic
+    version: 2
+    name: Generic engineering document pack
+    domain: null
+    settings:
+      enabled_stages: [register_pages, render, triage, toc, toc_assign, docling_extract, drawing_extract,
+                       vlm_diagrams, references, entities, toc_enrich, coverage, index, validate]
+      render:
+        # DPI by page long side (points). Big sheets get lower DPI to keep images bounded.
+        dpi_by_long_side: [{max_pt: 900, dpi: 150}, {max_pt: 1800, dpi: 110}, {max_pt: 99999, dpi: 72}]
+        thumb_px: 360
+        max_pixels: 40000000
+      triage:
+        good_text_min_chars: 80          # below this a page is treated as having no usable text layer
+        garbled_ratio_max: 0.35          # share of non-dictionary-looking tokens above which text is "poor"
+        scan_image_coverage_min: 0.8     # one image covering >=80% of the page => scanned page
+        boilerplate_min_page_share: 0.3  # a line repeated on >=30% of pages (in a window) is boilerplate
+      toc:
+        max_toc_scan_pages: 60           # look for printed TOC pages within the first N pages
+        verify_title_min_score: 70       # rapidfuzz partial_ratio to accept a title on the start page
+      docling:
+        max_pages_per_request: 20
+        ocr_for_families: [scan_text]    # run OCR only where the text layer is missing/poor
+        force_ocr_text_layers: [poor]    # replace an existing (garbled) OCR layer only when it scores poor
+        # Docling Serve request switches (sent per chunk; a chunk is one TOC document)
+        do_picture_classification: true  # document_figure_classifier_v2 -> picture_class_map / diagram routing
+        do_pdf_heading_hierarchy: true   # heading levels (structured_content.level, used by toc_refine)
+        # do_formula_enrichment only for these doc kinds. Needs the code_formula model (granite-docling-258M) in the
+        # Docling Serve container - not shipped with the default image, so empty by default. A chunk that fails
+        # with an enrichment is retried once without it (request_options.dropped_enrichments records it).
+        formula_enrichment_doc_kinds: []  # e.g. [spec, specification, job_spec, calc, calculation]
+        code_enrichment_doc_kinds: []    # do_code_enrichment only for these doc kinds
+        # Docling reads every page: drawing / datasheet pages are ALSO converted by Docling (their rule readers
+        # still run), so legends, notes and tables on schematic sheets are captured by Docling as well.
+        also_process_readers: [drawing, datasheet]
+        # Page-image VLM pipeline of Docling Serve for drawing-like pages (dense sheets, legends, small or
+        # rotated tables). Text pages keep the faster standard pipeline. A failed VLM chunk is retried with the
+        # standard pipeline. preset must exist on the server (GET /v1/capabilities -> vlm_pipeline presets).
+        vlm_pipeline:
+          enabled: true
+          preset: granite_docling_v2_500m
+          for_readers: [drawing, datasheet]
+          for_page_families: [drawing, datasheet]
+          max_pages_per_request: 2
+      coverage: {}                       # overrides of ruleset coverage_params (config/seed/coverage)
+      vlm:
+        enabled: true
+        provider_key: default_vlm
+        crop_dpi: 150
+        max_regions_per_page: 6
+        min_region_area: 0.04            # fraction of page area
+      index:
+        text_collection: eidos_text
+        toc_collection: eidos_toc
+        embedding_provider: default_embedding
+      toc_enrich:
+        use_llm: false                   # deterministic summaries; set true to let the LLM write node summaries
+      validate: {}
+      query:
+        llm_provider: default_llm
+        use_llm_answer: true             # cited answer from retrieved evidence only; extractive when off/unreachable
+        use_llm_planning: false          # rule-based intent + decomposition by default
+        toc_top_k: 5
+        scoped_top_k: 20
+        global_fallback_min_score: 0.45
+      review:
+        confidence_review_below: 0.5
+      concurrency: {pages: 8, vlm: 4, docling: 2}
+      # ---- Evidence RAG (background add-ons, preset `evidence`). Code has the same defaults, so an existing
+      # profile row without these keys behaves identically - never bump the profile version just for these.
+      visual:
+        enabled: true
+        provider_key: colqwen              # Admin role "Visual embedding (ColQwen)"
+        collection: eidos_visual
+        units: [page_image, view_crop]
+        page_max_side: 1536                # px of the page image sent to ColQwen (server caps ~1750 vectors)
+        view_max_side: 1280
+        max_views_per_page: 12
+        min_view_area_frac: 0.03
+      evidence:
+        auto_start: false                  # start the `evidence` run automatically after a full run
+      rag:
+        llm_provider: default_llm
+        max_steps: 8
+        max_steps_hard: 12
+        wall_clock_s: 120
+        vision_inspect_max: 2
+        kb_enabled: true
+        domain_filter_soft: true
+      domain:
+        enabled: true
+        classifier_provider: classifier_llm   # used only when that Admin role is active (model <= 9B)
+        max_model_calls: 500
+      kb:
+        enabled: true
+      # ---- Agent memory (eidos.memory; code applies the same defaults when a key is missing). Memory says HOW to
+      # find things; it is never cited and never a value. Off until evaluated (rag-eval with / without memory).
+      memory:
+        enabled: false
+        scopes: [pack, template, user, global]   # long-term scopes the agents read
+        max_entry_chars: 600                     # one note
+        max_chars_per_scope: 4000                # rendered AGENTS.md per scope; the rest -> /memories/<scope>/<topic>.md
+        agent_proposals: true                    # agents may propose notes (status proposed, never active by themselves)
+        max_proposals_per_answer: 2
+        auto_activate_from_hitl: true            # notes derived from approved schemas / corrections / aliases go active
+        conversation: {enabled: true, max_turns: 6, summary_chars: 1200, carry_citations: 6}
+        # a proposed / learned note must not carry a quantity (number + unit); drawing numbers are fine
+        reject_value_patterns:
+          - '(?i)\b\d+(?:[.,]\d+)?\s*(?:kg|kgs|t|mt|ton|tons|tonnes?|m|mm|cm|km|rm|rmt|mtr|m2|m3|sqm|sq\.?\s?m|cum|cu\.?\s?m|nos|no\.|nr|sets?|lots?|ls|l|litres?|kw|kva|bar)\b'
+        user_header: X-Eidos-User                # request header naming the user scope; absent -> default_user
+        default_user: default
+        copilot: {plan_hints: true, learn_from_schema: true, learn_from_corrections: true, learn_from_aliases: true}
+      # ---- BOQ Copilot (code applies the same defaults when a key is missing)
+      copilot:
+        enabled: true
+        reasoning_provider: default_llm     # schema proposal, query planning, adjudication
+        vision_provider: default_vlm        # targeted VLM investigation on crops
+        concurrency: 8                      # requirements processed in parallel (bounded by model semaphores)
+        max_vlm_calls_per_requirement: 2
+        max_candidates: 20
+        sample_rows_for_llm: 25             # profile rows the schema agent sees per sheet (never the whole sheet)
+        tenant_id: default

@@ -1,0 +1,86 @@
+# BOQ Copilot - package P: cell provenance, workbook viewer, diagnosis panel, review and traceability export.
+# Read by eidos.copilot.provenance.viewer_config() through calc.load_policy("copilot_viewer"): the code defaults
+# (eidos.copilot.provenance.VIEWER_DEFAULTS, identical - a test asserts it) deep-merged with the `then` of every
+# rule without `when`. Served resolved by GET /api/copilot/viewer/config. Nothing here branches on discipline/client.
+rulesets:
+  - ruleset_key: copilot_viewer
+    version: 1
+    description: BOQ Copilot - workbook viewer labels/colours, fill-method mapping, review decisions, traceability
+    rules:
+      - id: defaults
+        then:
+          # legend / filter groups (ordered) {group: [statuses]}; a status belongs to exactly one group; the UI's
+          # "needs review" filter picks the group whose name contains "review"
+          status_groups:
+            needs_review: [needs_review, conflict]
+            filled: [supported, calculated]
+            approved: [approved]
+            unresolved: [not_found, rejected, pending]
+          status_group_labels: {needs_review: Needs review, filled: Filled by Copilot, approved: Approved,
+                                unresolved: Unresolved}
+          # statuses counted as "needs review" in the sheet list (plus cells whose precedent changed)
+          needs_review_statuses: [needs_review, conflict]
+          status_styles:
+            supported: {label: Evidence supported, bg: "#DDEBF7", fg: "#1F3864", border: "#5B9BD5"}
+            calculated: {label: Calculated, bg: "#E2EFDA", fg: "#375623", border: "#70AD47"}
+            needs_review: {label: Needs review, bg: "#FFEB9C", fg: "#7F6000", border: "#BF9000"}
+            conflict: {label: Conflict, bg: "#F8CBAD", fg: "#843C0C", border: "#C55A11"}
+            not_found: {label: Not found, bg: "#EDEDED", fg: "#595959", border: "#A6A6A6"}
+            approved: {label: Approved, bg: "#C6EFCE", fg: "#006100", border: "#00B050"}
+            rejected: {label: Rejected, bg: "#D9D9D9", fg: "#404040", border: "#7F7F7F"}
+            pending: {label: Pending, bg: "#FFFFFF", fg: "#404040", border: "#BFBFBF"}
+          # marker: the short corner glyph the viewer draws on a Copilot cell
+          fill_methods:
+            extracted: {label: Extracted, marker: E, description: The value is stated directly in the cited source.}
+            aggregated: {label: Aggregated, marker: "Σ", description: The sum of distinct records found in the sources (duplicates counted once).}
+            calculated: {label: Calculated, marker: "ƒ", description: Computed deterministically from evidenced inputs (the model never does the arithmetic).}
+            inferred: {label: Inferred, marker: I, description: Read by a vision model from a drawing image; needs an engineer check.}
+            manual: {label: Manual, marker: M, description: Entered by an engineer during review; the Copilot value is kept as the original.}
+            not_found: {label: Not found, marker: "∅", description: No usable source states this value; the cell is left blank (never 0).}
+          # first matching rule wins; `when` keys: has_value, status, basis, inferred, investigated (all must match;
+          # a list matches any of its values)
+          fill_method_rules:
+            - {when: {has_value: false}, method: not_found}
+            - {when: {inferred: true}, method: inferred}
+            # a value read by the vision model (evidence retrieved by vlm / marked inferred) - not merely 'the VLM step ran'
+            - {when: {vision_evidence: true, basis: direct_extraction}, method: inferred}
+            - {when: {basis: direct_extraction}, method: extracted}
+            - {when: {basis: aggregated}, method: aggregated}
+            - {when: {basis: calculated}, method: calculated}
+          default_fill_method: not_found
+          edit_fill_method: manual
+          # review decisions offered (and accepted by POST .../review) per current status; anything else -> 409
+          review_decisions:
+            supported: [approve, edit, flag, reject]
+            calculated: [approve, edit, flag, reject]
+            needs_review: [approve, edit, reject]
+            conflict: [edit, reject]
+            not_found: [edit, reject]
+            approved: [edit, flag, reject]
+            rejected: [approve, edit]
+            pending: []
+          decision_labels: {approve: Approve, edit: Edit value, flag: Flag for review, reject: Reject}
+          check_labels:
+            unit_check: Unit
+            source_support: Source support
+            arithmetic_check: Arithmetic
+            location_check: Location
+            revision_check: Revision
+            quantity_check: Quantity
+            conflict_check: Conflicts
+            attribute_check: Size attributes
+          check_value_labels: {passed: Passed, failed: Failed, not_applicable: Not applicable}
+          # formula cells whose precedent was edited (needs_recheck)
+          dependent_style: {label: Precedent changed - recheck, marker: "#C00000", border: "#C00000", bg: null}
+          edited_style: {label: Edited by engineer, marker: "#7030A0"}
+          traceability_default: true
+          traceability_sheet_name: Traceability
+          traceability_columns: [Sheet, Cell, Field, Value, Unit, Fill method, Status, Sources, Calculation,
+                                 Validation, Reviewer, Decision, Comment, Version]
+          page_size: {rows: 200, cols: 80}
+          # a cell window is limited by its CELL count (narrow full-height / full-width layout probes are fine);
+          # rows / columns (heights, widths, hidden) are returned for the whole requested range
+          max_window_cells: 20000
+          excerpt_chars: 600
+          diagnosis_cache_size: 512
+          workbook_cache_size: 3

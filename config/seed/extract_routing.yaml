@@ -1,0 +1,19 @@
+# Which Stage-2 reader handles a page. Evaluated per page with data:
+#   {page_family, doc_kind, discipline, text_layer, is_scanned, width_pt, height_pt, size_class}
+# Output: {reader: docling | drawing | datasheet | skip}. First match wins (priority asc).
+rulesets:
+  - ruleset_key: extract_routing
+    version: 1
+    description: Route pages to Stage-2 readers by triage family and TOC doc kind
+    rules:
+      - {id: skip_blank, priority: 1, when: {field: page_family, in: [blank]}, then: {reader: skip}, stop: true}
+      - {id: toc_pages, priority: 2, when: {field: page_family, in: [toc]}, then: {reader: skip, note: handled by toc stage}, stop: true}
+      - {id: datasheet_family, priority: 10, when: {field: page_family, in: [datasheet]}, then: {reader: datasheet}, stop: true}
+      - {id: datasheet_kind, priority: 11, when: {field: doc_kind, in: [datasheet]}, then: {reader: datasheet}, stop: true}
+      - {id: drawing_family, priority: 20, when: {field: page_family, in: [drawing]}, then: {reader: drawing}, stop: true}
+      - {id: drawing_kind_large_sheet, priority: 21,
+         when: {all: [{field: doc_kind, in: [pid, sld, layout, plot_plan, ga, civil_detail, standard_drawing, schematic, drawing]},
+                      {field: size_class, in: [A3, A2, A1, A0, oversize]}]},
+         then: {reader: drawing}, stop: true}
+      - {id: text_default, priority: 90, when: {field: page_family, in: [text, scan_text, table, cover, index, form]}, then: {reader: docling}, stop: true}
+      - {id: fallback, priority: 100, when: null, then: {reader: docling}}

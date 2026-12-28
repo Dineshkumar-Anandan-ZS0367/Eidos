@@ -1,0 +1,580 @@
+# Stage 2 (drawing_extract): rules for drawings + datasheets read from the text/vector layer.
+# Conventions used by eidos.extract.readers:
+#   kind: params   -> thresholds / options (merged `then`)
+#   kind: field    -> label rule: when {field: text, regex: '^LABEL ... (?P<value>.*)$'} then {field, inline_value: '{value}'}
+#   kind: heading  -> starts a column zone (notes, legend, reference table)
+#   kind: pattern  -> regex scanned with finditer (group `tag` / `id` = the token)
+#   kind: exclude  -> spans that must never be reported as tags
+# Regexes are Python `re`; single-quoted YAML so backslashes are literal.
+rulesets:
+  - ruleset_key: drawing_zones
+    version: 1
+    description: Page zoning for drawing sheets, phrase grouping, boilerplate, per-page summary template
+    rules:
+      - id: params
+        kind: params
+        then:
+          phrase_gap_factor: 1.2          # split a text line where the word gap > factor * text height
+          margin_frac: 0.01
+          right_column_min_x_frac: 0.6    # zones starting right of this are the "side column"
+          bottom_band_min_y_frac: 0.75
+          side_zone_kinds: [title_block, notes, ref_table, revision_table, legend]
+          vector_lines: {enabled: true, max_segments: 40000, min_len_pt: 4}
+          summary_templates:
+            drawing: '{drawing_type_label} {drawing_number} rev {revision}: {title}. {n_views} views, {n_notes} notes, {n_refs} reference drawings, {n_findings} tagged items.'
+            datasheet: 'Datasheet {drawing_number} for {item_no} {service}: {n_fields} fields, {n_findings} tagged items.'
+      - {id: eil_ownership, kind: boilerplate, pattern: 'PROPERTY OF ENGINEERS INDIA|ENGINEERS INDIA LIMITED.*(PROPERTY|COPIED|REPRODUCED)', flags: i}
+      - {id: copy_restriction, kind: boilerplate, pattern: 'NOT TO BE (COPIED|REPRODUCED|DISCLOSED|USED)', flags: i}
+      - {id: page_stamp, kind: boilerplate, pattern: '^PAGE\s+\d+\s+OF\s+\d+$', flags: i}
+      - {id: confidential, kind: boilerplate, pattern: '^CONFIDENTIAL$', flags: i}
+
+  - ruleset_key: title_block
+    version: 1
+    description: Title block anchor labels -> fields (label/value by cell, inline, right, below)
+    rules:
+      - id: params
+        kind: params
+        then:
+          search_region: {x0: 0.45, y0: 0.5, x1: 1.0, y1: 1.0}   # preferred: bottom-right
+          min_anchors: 2
+          max_label_words: 4
+          value_gap_right_frac: 0.12
+          value_gap_below_lines: 2.5
+          cluster_radius_frac: 0.25
+          max_cell_frac: {w: 0.5, h: 0.2}
+          confidence: {inline: 0.85, cell: 0.9, adjacent_cell: 0.85, right: 0.75, below: 0.7, check_failed_factor: 0.5}
+      - id: drawing_number
+        priority: 10
+        when: {field: text, regex: '^(?:DRAWING|DRG|DWG)\.?\s*(?:NO|NUMBER|N0)\.?\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: drawing_number, inline_value: '{value}', label: DRAWING NO., value_check: '[A-Z0-9]+[-/][A-Z0-9]'}
+      - id: document_number
+        priority: 11
+        when: {field: text, regex: '^(?:DOC(?:UMENT)?|DATA\s*SHEET)\.?\s*(?:NO|NUMBER)\.?\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: drawing_number, inline_value: '{value}', label: DOCUMENT NO., value_check: '[A-Z0-9]+[-/][A-Z0-9]'}
+      - id: title
+        priority: 20
+        when: {field: text, regex: '^(?:DRAWING\s+|DOCUMENT\s+)?TITLE\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: title, inline_value: '{value}', label: TITLE, multiline: true}
+      - id: revision
+        priority: 30
+        when: {field: text, regex: '^REV(?:ISION)?\.?\s*(?:NO\.?)?\s*[:.]?\s*(?P<value>[0-9A-Z]{0,3})$', flags: i}
+        then: {field: revision, inline_value: '{value}', label: REV, value_check: '^[0-9A-Z]{1,3}$'}
+      - id: scale
+        priority: 40
+        when: {field: text, regex: '^SCALE\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: scale, inline_value: '{value}', label: SCALE}
+      - id: client
+        priority: 40
+        when: {field: text, regex: '^(?:CLIENT|OWNER|PURCHASER)\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: client, inline_value: '{value}', label: CLIENT, multiline: true}
+      - id: project
+        priority: 40
+        when: {field: text, regex: '^PROJECT(?:\s+NAME)?\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: project, inline_value: '{value}', label: PROJECT, multiline: true}
+      - id: job_number
+        priority: 40
+        when: {field: text, regex: '^JOB\s*(?:NO|NUMBER)\.?\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: job_number, inline_value: '{value}', label: JOB NO.}
+      - id: sheet
+        priority: 40
+        when: {field: text, regex: '^SHEET\s*(?:NO\.?)?\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: sheet, inline_value: '{value}', label: SHEET}
+      - id: date
+        priority: 50
+        when: {field: text, regex: '^DATE\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: date, inline_value: '{value}', label: DATE}
+      - id: revision_purpose
+        priority: 50
+        when: {field: text, regex: '^(?:PURPOSE(?:\s+OF\s+ISSUE)?|ISSUE\s+PURPOSE|STATUS)\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: revision_purpose, inline_value: '{value}', label: PURPOSE}
+      - id: unit
+        priority: 50
+        when: {field: text, regex: '^UNIT\s*(?:NO\.?|NAME)?\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: unit, inline_value: '{value}', label: UNIT}
+      - id: consultant
+        priority: 60
+        when: {field: text, regex: '^(?:CONSULTANT|PMC|ENGINEERING\s+CONSULTANT)\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: consultant, inline_value: '{value}', label: CONSULTANT}
+      - id: contractor
+        priority: 60
+        when: {field: text, regex: '^(?:CONTRACTOR|VENDOR|EPC\s+CONTRACTOR)\s*[:.]?\s*(?P<value>.*)$', flags: i}
+        then: {field: contractor, inline_value: '{value}', label: CONTRACTOR}
+
+  - ruleset_key: drawing_type
+    version: 1
+    description: Drawing type + discipline from title-block title, TOC title and TOC doc_kind (first match wins)
+    rules:
+      - {id: datasheet_reader, priority: 5, when: {field: reader, in: [datasheet]}, then: {drawing_type: datasheet, label: Datasheet}, stop: true}
+      - id: pid_title
+        priority: 10
+        when: {any: [{field: title, regex: 'PIPING\s*(&|AND)\s*INSTRUMENT|\bP\s*&\s*I\.?\s*D\b|PROCESS\s*(&|AND)\s*INSTRUMENT', flags: i},
+                     {field: toc_title, regex: 'PIPING\s*(&|AND)\s*INSTRUMENT|\bP\s*&\s*I\.?\s*D\b', flags: i}]}
+        then: {drawing_type: pid, label: 'P&ID', discipline: process}
+      - id: pfd_title
+        priority: 11
+        when: {any: [{field: title, regex: 'PROCESS\s+FLOW\s+DIAGRAM|\bPFD\b', flags: i}, {field: toc_title, regex: 'PROCESS\s+FLOW\s+DIAGRAM|\bPFD\b', flags: i}]}
+        then: {drawing_type: pfd, label: PFD, discipline: process}
+      - id: sld_title
+        priority: 12
+        when: {any: [{field: title, regex: 'SINGLE\s+LINE\s+DIAGRAM|\bSLD\b|KEY\s+SINGLE\s+LINE', flags: i}, {field: toc_title, regex: 'SINGLE\s+LINE\s+DIAGRAM|\bSLD\b', flags: i}]}
+        then: {drawing_type: sld, label: Single line diagram, discipline: electrical}
+      - id: schematic_title
+        priority: 13
+        when: {any: [{field: title, regex: 'SCHEMATIC|WIRING\s+DIAGRAM|LOOP\s+DIAGRAM|INTERCONNECTION', flags: i}, {field: toc_title, regex: 'SCHEMATIC|WIRING\s+DIAGRAM|LOOP\s+DIAGRAM', flags: i}]}
+        then: {drawing_type: schematic, label: Schematic}
+      - id: plot_plan_title
+        priority: 14
+        when: {any: [{field: title, regex: 'PLOT\s+PLAN', flags: i}, {field: toc_title, regex: 'PLOT\s+PLAN', flags: i}]}
+        then: {drawing_type: plot_plan, label: Plot plan, discipline: piping}
+      - id: isometric_title
+        priority: 15
+        when: {any: [{field: title, regex: 'ISOMETRIC', flags: i}, {field: toc_title, regex: 'ISOMETRIC', flags: i}]}
+        then: {drawing_type: isometric, label: Isometric, discipline: piping}
+      - id: layout_title
+        priority: 16
+        when: {any: [{field: title, regex: '\bLAYOUT\b|ROUTING', flags: i}, {field: toc_title, regex: '\bLAYOUT\b', flags: i}]}
+        then: {drawing_type: layout, label: Layout}
+      - id: ga_title
+        priority: 17
+        when: {any: [{field: title, regex: 'GENERAL\s+ARRANGEMENT|\bG\.?\s*A\.?\s+(DRAWING|DRG)', flags: i}, {field: toc_title, regex: 'GENERAL\s+ARRANGEMENT', flags: i}]}
+        then: {drawing_type: ga, label: General arrangement, discipline: mechanical}
+      - id: civil_title
+        priority: 18
+        when: {any: [{field: title, regex: 'FOUNDATION|\bRCC\b|\bPCC\b|PAVING|DRAIN(AGE)?|TRENCH|PEDESTAL|CULVERT|STRUCTURAL|CIVIL|SLAB|BEAM|COLUMN\s+DETAIL', flags: i},
+                     {field: toc_title, regex: 'FOUNDATION|\bRCC\b|PAVING|DRAIN(AGE)?|TRENCH|CIVIL|STRUCTURAL', flags: i}]}
+        then: {drawing_type: civil_detail, label: Civil / structural detail, discipline: civil}
+      - id: standard_drawing_number
+        priority: 19
+        when: {any: [{field: drawing_number, regex: '^\d-\d{2}-\d{4}'}, {field: doc_number, regex: '^7-\d{2}-\d{4}'}, {field: title, regex: 'STANDARD\s+DRAWING', flags: i}]}
+        then: {drawing_type: standard_drawing, label: Standard drawing}
+      - id: datasheet_title
+        priority: 20
+        when: {any: [{field: title, regex: 'DATA\s*SHEET', flags: i}, {field: toc_title, regex: 'DATA\s*SHEET', flags: i}]}
+        then: {drawing_type: datasheet, label: Datasheet}
+      - id: doc_kind_passthrough
+        priority: 50
+        when: {field: doc_kind, regex: '^(?P<kind>pid|pfd|sld|layout|plot_plan|ga|civil_detail|schematic|standard_drawing|isometric|datasheet)$'}
+        then: {drawing_type: '{kind}'}
+      - {id: detail_title, priority: 60, when: {field: title, regex: '\bDETAILS?\b', flags: i}, then: {drawing_type: detail, label: Detail drawing}}
+      - {id: fallback, priority: 100, when: null, then: {drawing_type: drawing, label: Drawing, confidence: 0.3}}
+
+  - ruleset_key: revision_purpose
+    version: 1
+    description: Revision purpose text -> code (original text is always kept)
+    rules:
+      - {id: ifc, priority: 10, when: {field: text, regex: 'CONSTRUCTION|\bIFC\b|\bAFC\b', flags: i}, then: {code: IFC}}
+      - {id: ifa, priority: 20, when: {field: text, regex: 'APPROVAL|\bIFA\b', flags: i}, then: {code: IFA}}
+      - {id: ifr, priority: 30, when: {field: text, regex: 'REVIEW|COMMENTS?|\bIFR\b', flags: i}, then: {code: IFR}}
+      - {id: ift, priority: 40, when: {field: text, regex: 'TENDER|\bBID\b|ENQUIRY|INQUIRY|\bIFT\b|\bIFB\b', flags: i}, then: {code: IFT}}
+      - {id: ifi, priority: 50, when: {field: text, regex: 'INFORMATION|\bIFI\b', flags: i}, then: {code: IFI}}
+      - {id: asbuilt, priority: 60, when: {field: text, regex: 'AS[\s-]?BUILT', flags: i}, then: {code: AS_BUILT}}
+      - {id: prelim, priority: 70, when: {field: text, regex: 'PRELIMINARY|\bPRELIM\b', flags: i}, then: {code: PRELIMINARY}}
+
+  - ruleset_key: ref_tables
+    version: 1
+    description: Reference drawing table headings + revision table header labels
+    rules:
+      - id: params
+        kind: params
+        then:
+          column_width_frac: 0.25
+          row_gap_lines: 2.2
+          x_tol_pt: 4
+          max_rows: 80
+          row_overlap: 0.5
+          default_columns: [identifier, title]
+          revision_header:
+            rev: 'REV\.?|REVISION|R'
+            date: 'DATE|DT\.?'
+            description: 'DESCRIPTION|DESCRIPTIONS|REMARKS|PURPOSE|DETAILS'
+            by: 'BY|PREP\.?|PREPD\.?|DRN\.?|DRAWN'
+            chkd: 'CHKD\.?|CHK\.?|CHECKED'
+            appd: 'APPD\.?|APP\.?|APPR\.?|APPROVED'
+          revision_min_header_hits: 3
+          revision_required_column: rev
+          revision_max_rows: 15
+          revision_max_header_span_frac: 0.45
+      - id: ref_dwg
+        kind: heading
+        when: {field: text, regex: '^REF(?:ERENCE)?\.?\s*(?:DWGS?|DRGS?|DRAWINGS?)\.?\s*(?:NOS?\.?)?\s*[:.]?$', flags: i}
+        then: {table: reference_drawings, title: REFERENCE DRAWINGS, reference_type: drawing}
+      - id: ref_docs
+        kind: heading
+        when: {field: text, regex: '^REF(?:ERENCE)?\.?\s*(?:DOCUMENTS?|DOCS?\.?)\s*(?:NOS?\.?)?\s*[:.]?$', flags: i}
+        then: {table: reference_documents, title: REFERENCE DOCUMENTS}
+      - {id: col_dwg_no, kind: column_header, pattern: '^(?:DRG|DWG|DRAWING|DOC(?:UMENT)?)\.?\s*NO\.?$', flags: i}
+      - {id: col_title, kind: column_header, pattern: '^(?:TITLE|DESCRIPTION|DRAWING\s+TITLE)$', flags: i}
+      - {id: col_sno, kind: column_header, pattern: '^S\.?\s*NO\.?$', flags: i}
+
+  - ruleset_key: notes
+    version: 1
+    description: NOTES / LEGEND column headings, numbered item pattern, note classification
+    rules:
+      - id: params
+        kind: params
+        then:
+          column_width_frac: 0.25
+          row_gap_lines: 2.5
+          x_tol_pt: 4
+          max_items: 80
+          row_overlap: 0.5
+          item_regex: '^\s*(?P<num>\d{1,2}(?:\.\d{1,2})?|[a-z]|[ivx]{1,4})\s*[.)]\s*(?P<text>.+)$'
+      - id: notes
+        kind: heading
+        when: {field: text, regex: '^(?:GENERAL\s+|SPECIFIC\s+)?NOTES?\s*(?:[:.\-]\s*(?P<rest>.*))?$', flags: i}
+        then: {zone: notes, object_type: note, numbered: true, rest: '{rest}'}
+      - id: legend
+        kind: heading
+        when: {field: text, regex: '^(?:LEGENDS?|SYMBOLS?|ABBREVIATIONS?)\s*[:.]?$', flags: i}
+        then: {zone: legend, object_type: legend_entry, numbered: false}
+      - id: holds
+        kind: heading
+        when: {field: text, regex: '^HOLDS?\s*[:.]?$', flags: i}
+        then: {zone: notes, object_type: note, numbered: true, subtype: hold}
+      - {id: warning, kind: classify, priority: 10, when: {field: text, regex: '\bWARNING\b', flags: i}, then: {subtype: warning, flags: [warning]}}
+      - {id: caution, kind: classify, priority: 11, when: {field: text, regex: '\bCAUTION\b|\bDANGER\b', flags: i}, then: {subtype: caution, flags: [caution]}}
+      - {id: hold, kind: classify, priority: 12, when: {field: text, regex: '\bHOLD\b', flags: i}, then: {subtype: hold, flags: [hold]}}
+      - id: scope
+        kind: classify
+        priority: 20
+        when: {field: text, regex: '\bSCOPE\b|BY\s+OTHERS|BY\s+(?:THE\s+)?(?:VENDOR|CONTRACTOR|OWNER|CLIENT)|NOT\s+IN\s+SCOPE|IN\s+CONTRACTOR|TO\s+BE\s+(?:SUPPLIED|PROVIDED|DONE)', flags: i}
+        then: {subtype: scope_note, flags: [scope], scope: true}
+      - {id: requirement, kind: classify, priority: 30, when: {field: text, regex: '\bSHALL\b|\bMUST\b', flags: i}, then: {subtype: requirement, flags: [requirement]}}
+      - {id: dims, kind: classify, priority: 40, when: {field: text, regex: '\bDIMENSIONS?\b|\bELEVATIONS?\b|\bIN\s+MM\b', flags: i}, then: {subtype: dimension_note, flags: [dimension]}}
+
+  - ruleset_key: view_labels
+    version: 3
+    description: >-
+      View / panel labels on multi-drawing sheets (whole-phrase match after a trailing scale is stripped).
+      then: view_type (= view region_subtype), view_id ('{id}' groups), cut_id (section-cut marker letter),
+      label_position (below | above the panel it names).
+    rules:
+      - id: params
+        kind: params
+        then:
+          max_words: 10
+          label_position: below          # default side of the label relative to its panel
+          min_view_size_frac: 0.03       # label-only fallback boxes smaller than this lose confidence
+          band_lines: 6
+          confidence: 0.5                # label-only fallback view
+          # trailing / separate scale annotation: "GROUND FLOOR PLAN (SCALE 1:100)", "SCALE : 1:50", "NTS"
+          scale_regex: '(?:^|(?<=\s))\(?\s*(?:SCALE\s*[:.\-]?\s*)?(?P<scale>1\s*:\s*\d+(?:\.\d+)?|N\.?\s?T\.?\s?S\.?|NOT\s+TO\s+SCALE)\s*\)?$'
+          scale_requires_keyword: true   # a bare "1:100" is only a scale when it is a separate phrase
+          scale_search_lines: 3.5        # look this many label heights below / above the label for a scale phrase
+          underline_gap_lines: 1.2       # an h-segment within this many label heights under the label = underline
+          underline_min_overlap: 0.6
+      - id: typical
+        priority: 5
+        when: {field: text, regex: '^(?:TYPICAL|TYP\.)\s+.{2,60}$', flags: i}
+        then: {view_type: typical}
+      - id: section
+        priority: 10
+        when: {field: text, regex: '^(?:SECTION(?:AL\s+VIEW)?|SECT?\.|CROSS\s+SECTION)\s*[-:]?\s*["“''‘]?(?P<a>[A-Z0-9]{1,3})["”''’]?\s*[-–]\s*["“''‘]?(?P<b>[A-Z0-9]{1,3})["”''’]?(?:\s*\(?\s*TYP(?:ICAL|\.)?\s*\)?)?$', flags: i}
+        then: {view_type: section, view_id: '{a}-{b}', cut_id: '{a}'}
+      - id: section_single
+        priority: 11
+        when: {field: text, regex: '^SECTION\s*[-:]?\s*["“''‘]?(?P<a>[A-Z0-9]{1,3})["”''’]?$', flags: i}
+        then: {view_type: section, view_id: '{a}', cut_id: '{a}'}
+      - id: view_pair
+        priority: 12
+        when: {field: text, regex: '^VIEW\s*[-:]?\s*["“''‘]?(?P<a>[A-Z0-9]{1,3})["”''’]?\s*[-–]\s*["“''‘]?(?P<b>[A-Z0-9]{1,3})["”''’]?(?:\s*\(?\s*TYP(?:ICAL|\.)?\s*\)?)?$', flags: i}
+        then: {view_type: section, view_id: '{a}-{b}', cut_id: '{a}'}
+      - id: view
+        priority: 13
+        when: {field: text, regex: '^VIEW\s*[-:]?\s*["“''‘]?(?P<id>[A-Z0-9]{1,3})["”''’]?$', flags: i}
+        then: {view_type: detail, view_id: '{id}'}
+      - id: detail
+        priority: 14
+        when: {field: text, regex: '^DETAIL\s*(?:NO\.?)?\s*[-:]?\s*["“''‘]?(?P<id>[A-Z0-9]{1,3})["”''’]?(?:\s*\(?TYP(?:ICAL|\.)?\)?)?$', flags: i}
+        then: {view_type: detail, view_id: '{id}'}
+      - id: detail_named
+        priority: 15
+        when: {field: text, regex: '^(?:DETAILS?\s+(?:OF|AT|FOR)\s+.{2,50}|.{2,40}\s+DETAILS?(?:\s+(?:OF|AT|FOR)\s+.{2,50})?)$', flags: i}
+        then: {view_type: detail}
+      - {id: key_plan, priority: 16, when: {field: text, regex: '^KEY\s*PLAN$', flags: i}, then: {view_type: key_plan}}
+      - id: inset
+        priority: 17
+        when: {field: text, regex: '^(?:INSET|ENLARGED\s+(?:PLAN|VIEW|DETAIL))\b.{0,40}$', flags: i}
+        then: {view_type: inset}
+      - id: plan
+        priority: 20
+        when: {field: text, regex: '^(?:[A-Z0-9&/,.()+\-]+\s+){0,5}PLAN(?:\s+VIEW|\s+(?:AT|@)\s+.{1,30})?$', flags: i}
+        then: {view_type: plan}
+      - id: layout
+        priority: 26
+        when: {field: text, regex: '^(?:[A-Z0-9&/,.()+\-]+\s+){0,5}(?:LAYOUT|LAY-OUT|ARRANGEMENT)(?:\s+(?:OF|FOR|AT)\s+.{2,50})?$', flags: i}
+        then: {view_type: plan}
+      - id: elevation
+        priority: 21
+        when: {field: text, regex: '^(?:[A-Z0-9&/()\-]+\s+){0,4}ELEVATION(?:\s*[-–]?\s*(?P<id>[A-Z0-9]{1,3}))?$', flags: i}
+        then: {view_type: elevation, view_id: '{id}'}
+      - {id: top_view, priority: 22, when: {field: text, regex: '^(?:TOP|BOTTOM)\s+VIEW$', flags: i}, then: {view_type: plan}}
+      - {id: ortho_view, priority: 23, when: {field: text, regex: '^(?:FRONT|SIDE|REAR|END|LEFT|RIGHT)\s+(?:SIDE\s+)?VIEW$', flags: i}, then: {view_type: elevation}}
+      - {id: isometric_view, priority: 24, when: {field: text, regex: '^(?:[A-Z0-9\-]+\s+){0,3}ISOMETRIC(?:\s+VIEW)?$', flags: i}, then: {view_type: isometric}}
+      - id: scheme
+        priority: 30
+        when: {field: text, regex: '^SCHEME\s*[-–:]?\s*(?P<id>[A-Z0-9]{1,3})\b.{0,40}$', flags: i}
+        then: {view_type: schematic, view_id: '{id}'}
+      - id: wiring
+        priority: 31
+        when: {field: text, regex: '^(?:SCHEMATIC\s+|CONTROL\s+)?WIRING\s+DIAGRAM\b.{0,60}$', flags: i}
+        then: {view_type: wiring}
+      - id: sld
+        priority: 32
+        when: {field: text, regex: '^(?:(?:KEY|OVERALL)\s+)?SINGLE\s+LINE\s+DIAGRAM\b.{0,60}$|^SLD\b.{0,40}$', flags: i}
+        then: {view_type: sld}
+      - id: feeder
+        priority: 33
+        when: {field: text, regex: '^(?:(?:INCOMING|OUTGOING|SPARE)\s+)?FEEDER\s*[-–:]?\s*(?P<id>[A-Z0-9]{1,4})?\b.{0,50}$', flags: i}
+        then: {view_type: schematic, view_id: '{id}'}
+      - id: schematic
+        priority: 34
+        when: {field: text, regex: '^(?:[A-Z0-9&/\-]+\s+){0,4}SCHEMATIC(?:\s+DIAGRAM)?(?:\s+(?:FOR|OF)\s+.{1,40})?$', flags: i}
+        then: {view_type: schematic}
+      - id: figure
+        priority: 35
+        when: {field: text, regex: '^FIG(?:URE|\.)?\s*(?:NO\.?)?\s*[-:]?\s*(?P<id>\d{1,3}[A-Z]?)\b.{0,50}$', flags: i}
+        then: {view_type: inset, view_id: '{id}'}
+      - {id: sketch, priority: 36, when: {field: text, regex: '^SKETCH\b.{0,50}$', flags: i}, then: {view_type: inset}}
+      - id: legend
+        priority: 40
+        when: {field: text, regex: '^(?:LEGENDS?|SYMBOLS?(?:\s+(?:&|AND)\s+LEGENDS?)?|SYMBOL\s+LEGEND)\s*:?$', flags: i}
+        then: {view_type: legend, label_position: above}
+      - id: notes
+        priority: 41
+        when: {field: text, regex: '^(?:GENERAL\s+|SPECIFIC\s+)?NOTES?\s*:?$', flags: i}
+        then: {view_type: notes, label_position: above}
+      - id: schedule
+        priority: 42
+        when: {field: text, regex: '^(?:[A-Z0-9&/\-]+\s+){0,4}SCHEDULE(?:\s+(?:OF|FOR)\s+.{1,40})?$', flags: i}
+        then: {view_type: schedule, label_position: above}
+
+  - ruleset_key: sheet_segmentation
+    version: 2
+    description: >-
+      Multi-drawing sheet segmentation (eidos.extract.segment): candidate panels from vector frames, ink
+      clusters (raster), label anchors, Docling picture boxes and an optional VLM layout pass; fusion weights,
+      NMS / containment, label attachment, content classification, ink + word accounting thresholds.
+    rules:
+      - id: params
+        kind: params
+        then:
+          # ---- signals
+          weights: {frame: 0.5, ink: 0.35, label: 0.3, docling: 0.3, vlm: 0.3}
+          bbox_priority: [frame, docling, vlm, ink, label]   # whose box wins when candidates merge
+          min_score: 0.3
+          merge_iou: 0.55              # candidates of different signals with IoU >= this are one panel
+          merge_containment: 0.6       # ...or when the smaller one fills this share of the larger one
+          nms_iou: 0.5                 # same-signal overlaps: keep the higher score
+          min_panel_area_frac: 0.002   # of the page area
+          min_panel_side_frac: 0.02    # of the shorter page side
+          margin_frac: 0.008           # page margin ignored by the candidates
+          border_frac: 0.93            # a frame spanning >= this of both page sides is the sheet border
+          zone_frame_share: 0.3        # a frame that holds a claimed zone filling >= this share belongs to that zone
+          claimed_zone_kinds: [title_block, revision_table, ref_table, notes, legend, boilerplate, datasheet_form]
+          circle_max_pt: 40            # closed curved paths up to this size are callout bubbles
+          docling_region_types: [figure, picture]   # Docling regions on the page used as candidate boxes
+          max_vector_paths: 60000
+          # ---- raster (ink clusters; also the only signal on image-only pages)
+          raster_dpi: 100
+          max_raster_px: 7000          # long side cap (dpi is lowered for huge sheets)
+          binarize_threshold: 200      # gray < threshold = ink
+          long_line_frac: 0.9          # straight ink lines longer than this share of the page side = sheet border rules
+          close_kernel_frac: 0.006     # morphological close kernel, share of the longer page side
+          gutter_frac: 0.012           # XY-cut whitespace gutter, share of the longer page side
+          mask_pad_pt: 3
+          max_xy_depth: 14
+          # ---- labels -> panels
+          max_label_gap_frac: 0.08     # label within this share of the page height from its panel
+          label_min_x_overlap: 0.3
+          label_edge_band: 0.2         # a label inside a panel, within this share of its height from the labelled side, names that panel
+          absorb_gap_frac: 0.03        # unlabelled ink pieces this close above a labelled unframed view join it
+          label_gap_weight: 0.1        # cost of each label height of gap (vs. horizontal centring error)
+          unlabelled_name: 'Panel {n}'
+          nested_requires_label: true  # frame-only candidates inside another panel are not sub-panels unless labelled
+          # ---- optional VLM layout pass (prompt sheet_panel_layout); off by default
+          vlm_layout: {enabled: false, prompt_key: sheet_panel_layout, max_px: 1600, bbox_scale: 1000,
+                       min_ink_coverage: 0.85, disagreement: 0.5}
+          # ---- accounting
+          residual_ink_review_share: 0.08    # residual ink share above this -> review item
+          residual_min_words: 1
+          accounting_zone_kinds: [view, title_block, revision_table, ref_table, notes, legend, boilerplate,
+                                  datasheet_form, border]
+          max_residual_boxes: 60
+          # ---- bindings
+          in_view_object_types: [finding, note, callout, legend_entry, dimension]
+          applies_to_object_types: [title_block]
+          applies_to_table_subtypes: [revision_table]
+          applies_to_zone_kinds: [notes, legend]
+          locates_confidence: 0.65
+          section_cut_confidence: 0.85
+      # ---- content classification of a panel (first match wins). Data:
+      #   {label_type, drawing_type, grid_h, grid_v, numbered_rows, n_words, text_share, framed, n_children}
+      - {id: by_label, kind: classify, priority: 1, when: {field: label_type, regex: '^(?P<t>[a-z_]+)$'}, then: {subtype: '{t}'}}
+      - {id: grid_schedule, kind: classify, priority: 10, when: {all: [{field: grid_h, gte: 4}, {field: grid_v, gte: 3}, {field: n_words, gte: 6}, {field: text_share, gte: 0.06}]}, then: {subtype: schedule}}
+      - {id: numbered_notes, kind: classify, priority: 11, when: {all: [{field: numbered_rows, gte: 3}, {field: text_share, gte: 0.25}]}, then: {subtype: notes}}
+      - {id: sheet_sld, kind: classify, priority: 20, when: {field: drawing_type, in: [sld]}, then: {subtype: sld}}
+      - {id: sheet_schematic, kind: classify, priority: 21, when: {field: drawing_type, in: [pid, pfd, schematic]}, then: {subtype: schematic}}
+      - {id: sheet_isometric, kind: classify, priority: 22, when: {field: drawing_type, in: [isometric]}, then: {subtype: isometric}}
+      - {id: default_panel, kind: classify, priority: 100, when: null, then: {subtype: panel}}
+
+  - ruleset_key: callout_patterns
+    version: 1
+    description: >-
+      Callouts that bind views and sheets: view references (SEE DETAIL A, A/7-31-0021 split bubbles, detail
+      bubbles), section-cut letter pairs, NOTE n references, continuations (MATCH LINE, CONT. ON SHEET n,
+      off-page connector TO <doc no>). kind: pattern -> regex with groups id / doc / num; then.callout =
+      view_ref | note_ref | continuation.
+    rules:
+      - id: params
+        kind: params
+        then:
+          exclude_zones: [title_block, revision_table, ref_table, boilerplate]
+          note_ref_require_view: true
+          cut_marker_regex: '^[A-Z]{1,2}$|^\d{1,2}$'
+          cut_marker_count: [2, 2]        # min / max occurrences of the letter inside one view
+          bubble_id_regex: '^[A-Z0-9]{1,3}$'
+          bubble_doc_regex: '^(?:\d-\d{2}-\d{4}|[A-Z0-9]{1,6}(?:-[A-Z0-9]{1,6}){2,}|SH(?:EET|T)?\.?\s*\d{1,3})$'
+          doc_normalize: {upper: true, remove: '\s'}
+          max_callouts: 400
+      - id: see_detail
+        kind: pattern
+        priority: 10
+        pattern: '\bSEE\s+(?:DETAIL|DET\.?|VIEW)\s*[-:]?\s*["“''‘]?(?P<id>[A-Z0-9]{1,3})["”''’]?(?:\s*(?:ON|IN)\s+(?:SHEET|SHT\.?|DWG\.?|DRG\.?|DRAWING)\s*(?:NO\.?)?\s*(?P<doc>[A-Z0-9][A-Z0-9./\-]{2,30}))?'
+        flags: i
+        then: {callout: view_ref}
+      - id: see_section
+        kind: pattern
+        priority: 11
+        pattern: '\bSEE\s+SECTION\s*[-:]?\s*["“''‘]?(?P<id>[A-Z0-9]{1,3}\s*[-–]\s*[A-Z0-9]{1,3})["”''’]?(?:\s*(?:ON|IN)\s+(?:SHEET|SHT\.?|DWG\.?|DRG\.?)\s*(?:NO\.?)?\s*(?P<doc>[A-Z0-9][A-Z0-9./\-]{2,30}))?'
+        flags: i
+        then: {callout: view_ref}
+      - id: split_bubble
+        kind: pattern
+        priority: 12
+        pattern: '^\s*(?P<id>[A-Z0-9]{1,3})\s*/\s*(?P<doc>\d-\d{2}-\d{4}|[A-Z0-9]{1,6}(?:-[A-Z0-9]{1,6}){2,})\s*$'
+        then: {callout: view_ref}
+      - id: note_ref
+        kind: pattern
+        priority: 20
+        pattern: '\b(?:SEE\s+|REFER\s+|AS\s+PER\s+)?NOTE\s*(?:NO\.?\s*)?[-:]?\s*(?P<num>\d{1,2})\b'
+        flags: i
+        then: {callout: note_ref}
+      - id: match_line
+        kind: pattern
+        priority: 30
+        pattern: '\bMATCH\s*LINE\b(?:\s*[-:,]?\s*(?:SEE\s+)?(?:SHEET|SHT\.?|DWG\.?|DRG\.?|DRAWING)?\s*(?:NO\.?)?\s*(?P<doc>[A-Z0-9][A-Z0-9./\-]{2,30}))?'
+        flags: i
+        then: {callout: continuation, continuation: match_line}
+      - id: cont_on_sheet
+        kind: pattern
+        priority: 31
+        pattern: '\bCONT(?:INUED|\.|D\.?)?\s+(?:ON|IN)\s+(?:SHEET|SHT\.?|DWG\.?|DRG\.?|DRAWING)\s*(?:NO\.?)?\s*(?P<doc>[A-Z0-9][A-Z0-9./\-]{0,30})'
+        flags: i
+        then: {callout: continuation, continuation: continued_on}
+      - id: off_page
+        kind: pattern
+        priority: 32
+        pattern: '^\s*(?P<dir>TO|FROM)\s+(?:DWG\.?\s*|DRG\.?\s*)?(?P<doc>\d-\d{2}-\d{4}|[A-Z0-9]{1,6}(?:-[A-Z0-9]{1,6}){2,})\b'
+        flags: i
+        then: {callout: continuation, continuation: off_page}
+
+  - ruleset_key: tag_patterns
+    version: 1
+    description: Tag-like tokens on drawings (equipment, instruments, valves, lines, sizes, ratings)
+    rules:
+      - id: params
+        kind: params
+        then:
+          exclude_zones: [revision_table, boilerplate]
+          zone_preference: [view, notes, legend, ref_table, title_block, drawing_area]
+          max_findings: 400
+          repeat_confidence_boost: 0.05
+      # document numbers / dates / standards are references, not tags
+      - {id: x_job_doc, kind: exclude, pattern: '\b[A-Z]\d{3}-\d{3}-\d{2}-\d{2}(?:-[A-Z]{2})?-\d{3,5}\b'}
+      - {id: x_eil_std, kind: exclude, pattern: '\b\d-\d{2}-\d{4}\b'}
+      - {id: x_date, kind: exclude, pattern: '\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b'}
+      - id: line_number
+        kind: pattern
+        priority: 5
+        pattern: '(?<![\w-])(?P<tag>\d{1,2}(?:\.\d+)?(?:"|”|''''|\s?IN)\s?-\s?[A-Z]{1,4}\s?-\s?\d{3,6}(?:\s?-\s?[A-Z0-9]{1,6}){1,3})(?![\w-])'
+        then: {category: line, entity_type: line, label: Line number, confidence: 0.8}
+      - id: valve
+        kind: pattern
+        priority: 10
+        pattern: '(?<![\w-])(?P<tag>(?:\d{3}-)?(?:XV|HV|PV|FV|LV|TV|SDV|BDV|MOV|ROV|PSV|PRV|TSV|PCV|FCV|LCV|TCV|ESDV|NRV)-?\d{2,5}[A-Z]?(?:\s?/\s?[A-Z])*)(?![\w-])'
+        then: {category: valve, entity_type: valve, label: Valve, confidence: 0.75}
+      - id: equipment_multi_letter
+        kind: pattern
+        priority: 15
+        pattern: '(?<![\w-])(?P<tag>(?:\d{3}-)?(?:TK|PK|AG|EJ|STR|BL|DR|CT|ME|SK)-\d{3,5}[A-Z]?(?:\s?/\s?[A-Z])*)(?![\w-])'
+        then: {category: equipment, entity_type: equipment, label: Equipment, confidence: 0.7}
+      - id: instrument
+        kind: pattern
+        priority: 20
+        pattern: '(?<![\w-])(?P<tag>(?:\d{3}-)?[A-Z][A-Z]{1,3}-\d{2,5}[A-Z]?(?:\s?/\s?[A-Z])*)(?![\w-])'
+        then: {category: instrument, entity_type: instrument, label: Instrument, confidence: 0.7}
+      - id: equipment
+        kind: pattern
+        priority: 30
+        pattern: '(?<![\w-])(?P<tag>(?:\d{3}-)?[A-Z]-\d{3,5}\s?[A-Z]?(?:\s?/\s?[A-Z])*)(?![\w-])'
+        then: {category: equipment, entity_type: equipment, label: Equipment, confidence: 0.75}
+      - id: pipe_spec
+        kind: pattern
+        priority: 40
+        pattern: '(?<![\w])(?:PIPING\s+(?:CLASS|SPEC(?:IFICATION)?)|PIPE\s+(?:CLASS|SPEC\.?))\s*[:.\-]?\s*(?P<tag>[A-Z0-9]{2,6})(?![\w])'
+        flags: i
+        then: {category: pipe_spec, entity_type: material, label: Piping class, confidence: 0.6}
+      - id: rating
+        kind: pattern
+        priority: 45
+        pattern: '(?<![\w-])(?P<tag>(?:CLASS|CL\.?)\s?\d{3,4}\s?#?|\d{3,4}\s?#)(?![\w])'
+        then: {category: rating, label: Pressure rating, confidence: 0.55}
+      - id: size
+        kind: pattern
+        priority: 50
+        pattern: '(?<![\w.\-/])(?P<tag>\d{1,3}(?:\s\d/\d)?(?:"|”|''''))(?![\w-])'
+        then: {category: size, label: Nominal size, confidence: 0.55}
+
+  - ruleset_key: datasheet
+    version: 1
+    description: Datasheet header labels + body row parsing options
+    rules:
+      - id: params
+        kind: params
+        then:
+          max_label_words: 5
+          value_gap_right_frac: 0.25
+          value_gap_below_lines: 2.0
+          max_cell_frac: {w: 0.95, h: 0.15}
+          confidence: {inline: 0.85, cell: 0.85, adjacent_cell: 0.85, right: 0.75, below: 0.65, check_failed_factor: 0.5, row_grid: 0.8, row: 0.65}
+          row_overlap: 0.5
+          line_no_regex: '^\d{1,3}(?:\.\d{1,2})?\.?$'
+          unit_regex: '^(?:kg/cm2\s*\(?[ga]\)?|kg/cm²\s*\(?[ga]\)?|kg/cm2|bar\s*\(?[ga]\)?|barg|bara|psig?|kpa\s*\(?[ga]\)?|mpa|mm|m|mmwc|m3/hr?|m³/hr?|nm3/hr?|kg/hr?|tph|°c|deg\.?\s*c|ºc|kw|hp|rpm|%|cp|cst|kg/m3|kg/m³|v|kv|hz|a|m/s|kcal/hr?|w/m2\.?k)$'
+          unit_flags: i
+          empty_value_tokens: ['-', '—', 'N/A', 'NA', '*']
+          section_max_chars: 60
+          min_label_chars: 2
+          max_fields: 400
+          split_colon: true
+          keep_empty_fields: false
+      - {id: project, priority: 10, when: {field: text, regex: '^PROJECT(?:\s+NAME)?\s*[:.]?\s*(?P<value>.*)$', flags: i}, then: {field: project, inline_value: '{value}', label: PROJECT}}
+      - {id: client, priority: 10, when: {field: text, regex: '^(?:CLIENT|OWNER|PURCHASER)\s*[:.]?\s*(?P<value>.*)$', flags: i}, then: {field: client, inline_value: '{value}', label: CLIENT}}
+      - {id: item_no, priority: 10, when: {field: text, regex: '^(?:ITEM|TAG|EQUIPMENT|EQPT\.?)\s*(?:NO|NUMBER|NOS)\.?\s*[:.]?\s*(?P<value>.*)$', flags: i}, then: {field: item_no, inline_value: '{value}', label: ITEM NO.}}
+      - {id: service, priority: 10, when: {field: text, regex: '^SERVICE\s*[:.]?\s*(?P<value>.*)$', flags: i}, then: {field: service, inline_value: '{value}', label: SERVICE}}
+      - {id: unit, priority: 10, when: {field: text, regex: '^UNIT\s*(?:NO\.?|NAME)?\s*[:.]?\s*(?P<value>.*)$', flags: i}, then: {field: unit, inline_value: '{value}', label: UNIT}}
+      - {id: job_number, priority: 10, when: {field: text, regex: '^JOB\s*(?:NO|NUMBER)\.?\s*[:.]?\s*(?P<value>.*)$', flags: i}, then: {field: job_number, inline_value: '{value}', label: JOB NO.}}
+      - {id: datasheet_number, priority: 10, when: {field: text, regex: '^(?:DATA\s*SHEET|DOC(?:UMENT)?|DS)\.?\s*(?:NO|NUMBER)\.?\s*[:.]?\s*(?P<value>.*)$', flags: i}, then: {field: datasheet_number, inline_value: '{value}', label: DATASHEET NO.}}
+      - {id: quantity, priority: 20, when: {field: text, regex: '^(?:QTY|QUANTITY|NO\.?\s+REQUIRED|NUMBER\s+REQUIRED)\.?\s*[:.]?\s*(?P<value>.*)$', flags: i}, then: {field: quantity, inline_value: '{value}', label: QUANTITY}}
+      - {id: manufacturer, priority: 20, when: {field: text, regex: '^(?:MANUFACTURER|MAKE|VENDOR)\s*[:.]?\s*(?P<value>.*)$', flags: i}, then: {field: manufacturer, inline_value: '{value}', label: MANUFACTURER}}
+      - {id: model, priority: 20, when: {field: text, regex: '^MODEL(?:\s+NO\.?)?\s*[:.]?\s*(?P<value>.*)$', flags: i}, then: {field: model, inline_value: '{value}', label: MODEL}}
+
+# --------------------------------------------------------------------------------------------------------
+# Vocabulary added by the sheet segmentation (new keys only; edge codes come from config/seed/graph/edges.yaml)
+taxonomies:
+  region_type:
+    - {key: residual, label: Residual (unassigned ink / words)}
+    - {key: border, label: Sheet border}
+  object_type:
+    - {key: drawing_view, label: Drawing view / panel}
+    - {key: residual_text, label: Residual text (words outside every zone)}

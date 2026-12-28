@@ -1,0 +1,25 @@
+# Synthetic gold set for `eidos rag-eval` (format: docs/DOMAIN_KB.md). Pages refer to the synthetic test
+# version of tests/rag_domain/rag_d_synth.py; replace with your own questions for a real pilot.
+questions:
+  - id: q_level_transmitter
+    question: Which instrument measures the level on the crude charge P&ID?
+    gold_pages: [1]
+    gold_regions:
+      - {page: 1, bbox: {x0: 0.3, y0: 0.3, x1: 0.34, y1: 0.32}}
+    gold_objects: []
+    expect_insufficient: false
+    domains: [instrumentation]
+  - id: q_cable_schedule
+    question: What does the cable schedule for unit 20 list?
+    gold_pages: [2]
+    expect_insufficient: false
+    domains: [electrical]
+  - id: q_psv_meaning
+    question: What does the abbreviation PSV stand for?
+    gold_pages: [3]
+    domains: [piping, instrumentation]
+  - id: q_not_in_documents
+    question: What is the soil bearing capacity at the flare stack?
+    gold_pages: []
+    expect_insufficient: true
+    domains: [civil]

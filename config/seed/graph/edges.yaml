@@ -1,0 +1,92 @@
+# Unified graph layer (graph_edges): edge vocabulary + policy.
+#
+# taxonomy edge_type: one row per relationship code stored in graph_edges.
+#   src / tgt   -> allowed node kinds ('*' = any). add_edge() rejects other combinations.
+#   inverse     -> documentation only; inverse edges are NOT materialised (query both directions instead).
+#   family      -> hierarchy | content | drawing | semantics | crosslink | audit  (UI filters, retrieval allowlists)
+# Node kinds: document_version, toc_node, page, region, object, table, table_group, row, cell, formula, entity,
+#             reference, run, coverage, review
+# Structural edges implied by foreign keys (CHILD_SECTION_OF, BELONGS_TO_SECTION, REGION_OF_PAGE, ON_PAGE,
+# IN_REGION, PART_OF_OBJECT, IN_SECTION, ROW_OF_TABLE, CELL_OF_ROW, FRAGMENT_OF_TABLE, MENTIONED_IN, ...)
+# come from the SQL view graph_edges_all and are listed here with structural: true for completeness.
+taxonomies:
+  edge_type:
+    # ---- hierarchy (structural, from FKs / page_sections)
+    - {key: CHILD_SECTION_OF, label: child section of, family: hierarchy, src: [toc_node], tgt: [toc_node], structural: true}
+    - {key: BELONGS_TO_SECTION, label: belongs to section, family: hierarchy, src: [page], tgt: [toc_node], structural: true}
+    - {key: PAGE_OF_DOCUMENT, label: page of document, family: hierarchy, src: [page], tgt: [document_version], structural: true}
+    - {key: NEXT_PAGE, label: next page, family: hierarchy, src: [page], tgt: [page], structural: true}
+    - {key: MAPS_TO_SECTION, label: TOC entry maps to section, family: hierarchy, src: [object], tgt: [toc_node]}
+    - {key: HEADING_OF_SECTION, label: heading of section, family: hierarchy, src: [object], tgt: [toc_node]}
+    # ---- content (structural)
+    - {key: REGION_OF_PAGE, label: region of page, family: content, src: [region], tgt: [page], structural: true}
+    - {key: CHILD_REGION_OF, label: child region of, family: content, src: [region], tgt: [region], structural: true}
+    - {key: ON_PAGE, label: on page, family: content, src: [object], tgt: [page], structural: true}
+    - {key: IN_REGION, label: in region, family: content, src: [object], tgt: [region], structural: true}
+    - {key: PART_OF_OBJECT, label: part of, family: content, src: [object], tgt: [object], structural: true}
+    - {key: IN_SECTION, label: in section, family: content, src: [object], tgt: [toc_node], structural: true}
+    - {key: TABLE_OF_OBJECT, label: table of object, family: content, src: [table], tgt: [object], structural: true}
+    - {key: FRAGMENT_OF_TABLE, label: fragment of table, family: content, src: [table], tgt: [table_group], structural: true}
+    - {key: ROW_OF_TABLE, label: row of table, family: content, src: [row], tgt: [table], structural: true}
+    - {key: CELL_OF_ROW, label: cell of row, family: content, src: [cell], tgt: [row], structural: true}
+    - {key: FORMULA_OF_OBJECT, label: formula of object, family: content, src: [formula], tgt: [object], structural: true}
+    # ---- content (stored)
+    - {key: CONTINUES_ON, label: continues on, family: content, src: [object, table, region], tgt: [object, table, region], inverse: CONTINUED_FROM}
+    - {key: NEXT_LIST_ITEM, label: next list item, family: content, src: [object], tgt: [object]}
+    - {key: HAS_LIST_ITEM, label: has list item, family: content, src: [object], tgt: [object]}
+    - {key: CAPTION_OF, label: caption of, family: content, src: [object], tgt: [object, table]}
+    - {key: FOOTNOTE_OF, label: footnote of, family: content, src: [object], tgt: [object, table, cell]}
+    - {key: UNDER_HEADER, label: under header, family: content, src: [cell], tgt: [cell]}
+    - {key: REFERENCES_FORMULA, label: references formula, family: content, src: [object, cell], tgt: [formula, object]}
+    - {key: CROPPED_FROM, label: cropped from, family: content, src: [region], tgt: [region, page]}
+    - {key: OVERLAPS_REGION, label: overlaps region, family: content, src: [region], tgt: [region]}
+    # ---- drawings / multi-view sheets
+    - {key: HAS_VIEW, label: has view, family: drawing, src: [object, region], tgt: [object, region]}
+    - {key: CHILD_VIEW_OF, label: child view of, family: drawing, src: [object, region], tgt: [object, region]}
+    - {key: IN_VIEW, label: in view, family: drawing, src: [object, entity], tgt: [object, region]}
+    - {key: APPLIES_TO, label: applies to, family: drawing, src: [object, region], tgt: [object, region, entity, toc_node]}
+    - {key: REFERENCES_NOTE, label: references note, family: drawing, src: [object, region], tgt: [object]}
+    - {key: SECTION_CUT_IN, label: section cut shown in, family: drawing, src: [object, region], tgt: [object, region]}
+    - {key: REFERENCES_VIEW, label: references view, family: drawing, src: [object, region], tgt: [object, region]}
+    - {key: CONTINUES_TO, label: continues to, family: drawing, src: [object, region, entity], tgt: [object, region, toc_node, entity]}
+    - {key: LOCATES, label: key plan locates, family: drawing, src: [object, region], tgt: [object, region, toc_node]}
+    - {key: TITLE_BLOCK_OF, label: title block of, family: drawing, src: [object], tgt: [object, toc_node]}
+    - {key: REVISION_OF_DRAWING, label: revision of drawing, family: drawing, src: [object, row], tgt: [object, toc_node]}
+    - {key: EXPLAINS_SYMBOL_TYPE, label: legend entry explains, family: drawing, src: [object], tgt: [object, entity]}
+    - {key: INSTANCE_OF_SYMBOL_TYPE, label: instance of symbol type, family: drawing, src: [object, entity], tgt: [object, entity]}
+    # ---- semantics
+    - {key: MENTIONED_IN, label: mentioned in, family: semantics, src: [entity], tgt: [object, page], structural: true}
+    - {key: DEPICTED_IN, label: depicted in, family: semantics, src: [entity], tgt: [object, region]}
+    - {key: IDENTIFIES_ENTITY, label: tag identifies, family: semantics, src: [object], tgt: [entity]}
+    - {key: SAME_ENTITY_AS, label: same entity as, family: semantics, src: [entity], tgt: [entity]}
+    - {key: SPECIFIED_BY, label: specified by, family: semantics, src: [entity], tgt: [object, cell]}
+    - {key: DEFINED_IN_TABLE, label: defined in table, family: semantics, src: [object], tgt: [table, row, cell]}
+    - {key: CONNECTED_TO, label: connected to, family: semantics, src: [entity, object], tgt: [entity, object]}
+    - {key: CONFLICTS_WITH, label: conflicts with, family: semantics, src: [object, cell], tgt: [object, cell]}
+    # ---- cross links
+    - {key: REFERENCES_DOCUMENT, label: references document, family: crosslink, src: [object, page], tgt: [toc_node], structural: true}
+    - {key: REFERENCES_DRAWING, label: references drawing, family: crosslink, src: [object, region], tgt: [toc_node, object]}
+    - {key: REFERENCES_SECTION, label: references section, family: crosslink, src: [object], tgt: [toc_node]}
+    - {key: SUPERSEDES, label: supersedes, family: crosslink, src: [object, toc_node], tgt: [object, toc_node]}
+    # ---- audit
+    - {key: PRODUCED_BY, label: produced by run, family: audit, src: [object, region], tgt: [run]}
+    - {key: COVERAGE_OF_PAGE, label: coverage of page, family: audit, src: [coverage], tgt: [page]}
+
+rulesets:
+  - ruleset_key: graph_params
+    version: 1
+    description: Edge policy - confidence tiers, review creation, traversal limits
+    rules:
+      - id: params
+        kind: params
+        then:
+          tiers:
+            EXTRACTED: 1.0
+            INFERRED: [0.95, 0.85, 0.75, 0.65, 0.55]   # scores are snapped to the nearest allowed value
+            AMBIGUOUS_MAX: 0.3
+          review_on_tiers: [AMBIGUOUS]                  # these always get a review item
+          review_on_status: [needs_review]
+          enforce_kinds: true                           # reject edges whose src/tgt kinds are not allowed
+          unknown_rel_type: reject                      # reject | allow
+          max_also_seen: 20
+          traversal: {max_depth: 2, hub_percentile: 0.99, hub_min_degree: 50, max_nodes: 200}

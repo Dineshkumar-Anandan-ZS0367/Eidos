@@ -1,0 +1,123 @@
+# Vocabularies used by drawing extraction, the VLM diagram stage and the graph stages.
+# Attributes (any extra key) land in taxonomy_types.attributes:
+#   diagram: true      -> offered to the VLM as an allowed component / relationship type
+#   direction          -> directed | undirected (relationship_type)
+#   inverse            -> inverse relationship key (relationship_type)
+taxonomies:
+  entity_type:
+    - {key: equipment, label: Equipment, diagram: true}
+    - {key: pump, label: Pump, parent_key: equipment, diagram: true}
+    - {key: compressor, label: Compressor, parent_key: equipment, diagram: true}
+    - {key: blower, label: Blower / fan, parent_key: equipment, diagram: true}
+    - {key: vessel, label: Vessel, parent_key: equipment, diagram: true}
+    - {key: drum, label: Drum, parent_key: equipment, diagram: true}
+    - {key: tank, label: Tank, parent_key: equipment, diagram: true}
+    - {key: column, label: Column / tower, parent_key: equipment, diagram: true}
+    - {key: reactor, label: Reactor, parent_key: equipment, diagram: true}
+    - {key: heat_exchanger, label: Heat exchanger, parent_key: equipment, diagram: true}
+    - {key: air_cooler, label: Air cooler, parent_key: equipment, diagram: true}
+    - {key: heater, label: Heater / furnace, parent_key: equipment, diagram: true}
+    - {key: filter, label: Filter, parent_key: equipment, diagram: true}
+    - {key: strainer, label: Strainer, parent_key: equipment, diagram: true}
+    - {key: package, label: Package unit, parent_key: equipment, diagram: true}
+    - {key: agitator, label: Agitator / mixer, parent_key: equipment, diagram: true}
+    - {key: ejector, label: Ejector, parent_key: equipment, diagram: true}
+    - {key: instrument, label: Instrument, diagram: true}
+    - {key: transmitter, label: Transmitter, parent_key: instrument, diagram: true}
+    - {key: indicator, label: Indicator, parent_key: instrument, diagram: true}
+    - {key: gauge, label: Gauge, parent_key: instrument, diagram: true}
+    - {key: controller, label: Controller, parent_key: instrument, diagram: true}
+    - {key: switch, label: Switch, parent_key: instrument, diagram: true}
+    - {key: analyzer, label: Analyzer, parent_key: instrument, diagram: true}
+    - {key: flow_element, label: Flow element, parent_key: instrument, diagram: true}
+    - {key: valve, label: Valve, diagram: true}
+    - {key: control_valve, label: Control valve, parent_key: valve, diagram: true}
+    - {key: safety_valve, label: Safety / relief valve, parent_key: valve, diagram: true}
+    - {key: on_off_valve, label: On-off / shutdown valve, parent_key: valve, diagram: true}
+    - {key: check_valve, label: Check valve, parent_key: valve, diagram: true}
+    - {key: manual_valve, label: Manual valve, parent_key: valve, diagram: true}
+    - {key: line, label: Line / pipe, diagram: true}
+    - {key: pipe, label: Pipe, parent_key: line}
+    - {key: nozzle, label: Nozzle, diagram: true}
+    - {key: electrical_equipment, label: Electrical equipment, diagram: true}
+    - {key: motor, label: Motor, parent_key: electrical_equipment, diagram: true}
+    - {key: transformer, label: Transformer, parent_key: electrical_equipment, diagram: true}
+    - {key: breaker, label: Breaker, parent_key: electrical_equipment, diagram: true}
+    - {key: switchgear, label: Switchgear, parent_key: electrical_equipment, diagram: true}
+    - {key: panel, label: Panel, parent_key: electrical_equipment, diagram: true}
+    - {key: bus, label: Bus / busbar, parent_key: electrical_equipment, diagram: true}
+    - {key: cable, label: Cable, parent_key: electrical_equipment, diagram: true}
+    - {key: generator, label: Generator, parent_key: electrical_equipment, diagram: true}
+    - {key: structure, label: Structure, diagram: true}
+    - {key: foundation, label: Foundation, parent_key: structure, diagram: true}
+    - {key: pipe_rack, label: Pipe rack, parent_key: structure, diagram: true}
+    - {key: building, label: Building, parent_key: structure, diagram: true}
+    - {key: off_page_connector, label: Off-page connector, diagram: true}
+    - {key: document, label: Document}
+    - {key: drawing, label: Drawing, parent_key: document}
+    - {key: datasheet, label: Datasheet, parent_key: document}
+    - {key: specification, label: Specification, parent_key: document}
+    - {key: standard_drawing, label: Standard drawing, parent_key: document}
+    - {key: standard, label: Standard / code}
+    - {key: material, label: Material}
+    - {key: parameter, label: Parameter}
+    - {key: location, label: Location / area}
+    - {key: organization, label: Organization}
+    - {key: unknown, label: Unknown component, diagram: true}
+
+  relationship_type:
+    - {key: CONTAINS, label: contains, direction: directed, inverse: PART_OF}
+    - {key: PART_OF, label: part of, direction: directed, inverse: CONTAINS, diagram: true}
+    - {key: CONNECTED_TO, label: connected to, direction: undirected, diagram: true}
+    - {key: CONNECTS, label: connects, direction: directed, diagram: true}
+    - {key: FEEDS, label: feeds, direction: directed, diagram: true}
+    - {key: DISCHARGES_TO, label: discharges to, direction: directed, diagram: true}
+    - {key: SIGNALS_TO, label: signals to, direction: directed, diagram: true}
+    - {key: CONTROLLED_BY, label: controlled by, direction: directed, diagram: true}
+    - {key: MONITORED_BY, label: monitored by, direction: directed, diagram: true}
+    - {key: HAS_PARAMETER, label: has parameter, direction: directed, diagram: true}
+    - {key: HAS_VALUE, label: has value, direction: directed}
+    - {key: HAS_UNIT, label: has unit, direction: directed}
+    - {key: HAS_SPECIFICATION, label: has specification, direction: directed}
+    - {key: SUBJECT_TO, label: subject to, direction: directed}
+    - {key: DEFINED_BY, label: defined by, direction: directed}
+    - {key: REFERENCES, label: references, direction: directed}
+    - {key: DERIVED_FROM, label: derived from, direction: directed}
+    - {key: APPLIES_TO, label: applies to, direction: directed}
+    - {key: SUPERSEDES, label: supersedes, direction: directed}
+    - {key: LOCATED_IN, label: located in, direction: directed, diagram: true}
+    - {key: HAS_DIMENSION, label: has dimension, direction: directed}
+    - {key: HAS_REQUIREMENT, label: has requirement, direction: directed}
+    - {key: EVIDENCED_BY, label: evidenced by, direction: directed}
+    - {key: ASSOCIATED_WITH, label: associated with, direction: undirected, diagram: true}
+
+  region_type:
+    - {key: title_block, label: Title block}
+    - {key: notes, label: Notes}
+    - {key: legend, label: Legend}
+    - {key: ref_table, label: Reference drawing table}
+    - {key: revision_table, label: Revision table}
+    - {key: drawing_area, label: Drawing area}
+    - {key: view, label: View / section / detail}
+    - {key: datasheet_form, label: Datasheet form}
+    - {key: boilerplate, label: Boilerplate}
+    - {key: diagram, label: Diagram crop (VLM)}
+
+  object_type:
+    - {key: title_block, label: Title block}
+    - {key: document_metadata, label: Page metadata summary}
+    - {key: finding, label: Tagged item / finding}
+    - {key: view, label: View}
+    - {key: note, label: Note}
+    - {key: legend, label: Legend}
+    - {key: legend_entry, label: Legend entry}
+    - {key: revision, label: Revision entry}
+    - {key: reference_entry, label: Reference drawing entry}
+    - {key: datasheet, label: Datasheet}
+    - {key: datasheet_field, label: Datasheet field}
+    - {key: diagram, label: Diagram}
+    - {key: diagram_component, label: Diagram component}
+    - {key: diagram_summary, label: Diagram summary}
+    - {key: connection, label: Connection}
+    - {key: callout, label: Callout}
+    - {key: dimension, label: Dimension}

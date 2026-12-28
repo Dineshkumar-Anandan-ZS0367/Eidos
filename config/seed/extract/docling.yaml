@@ -1,0 +1,475 @@
+# Stage-2 Docling reader (stage `docling_extract`, eidos.extract.docling_stage) + shared table/unit parsing
+# (eidos.extract.common). Everything domain-specific the reader decides lives here; code only interprets it.
+#
+# Rulesets (evaluated with eidos.registry.rules; first match wins unless noted):
+#   docling_label_map       Docling item -> region_type / base object_type / boilerplate / create_object
+#   docling_section_kinds   heading text -> section kind (abbreviations, notes, definitions, contents, ...)
+#   clause_numbering        clause number schemes -> clause_no, level, role (heading | item)
+#   text_object_types       base type + text + section kind -> final object_type (+ structured groups)
+#   table_header_detection  fallback header detection for the first table row (no Docling column_header flags)
+#   units                   phase extract (unit in a header), phase value (number + unit in a cell),
+#                           phase normalize (raw unit token -> canonical unit + quantity). Only units that
+#                           normalize are accepted.
+#   docling_params          params: diagram_picture_classes (B -> A contract), picture confidence floor,
+#                           type used for continuation fragments of multi-page items
+#   docling_group_map       Docling group (list, inline, section ...) -> `list` object or explicit skip reason
+#   picture_class_map       Docling picture class (document_figure_classifier_v2) -> normalized object type + route
+#   table_continuation      is a table the next fragment of the previous page's table? (TableGroup, CONTINUES_ON)
+#
+# Every Docling item (and every prov fragment of it) ends up as an object or with an explicit skip_reason; the
+# per-page tally is page_coverage(stage=docling_extract).metrics.docling_item_coverage.
+
+rulesets:
+  # ------------------------------------------------------------------------------------------------------
+  - ruleset_key: docling_label_map
+    version: 1
+    description: >
+      Map a Docling item to a region type and a base information-object type. Data:
+      {label, kind (texts|tables|pictures|key_value_items|form_items), content_layer, is_boilerplate_line}.
+      Outputs: region_type, object_type, object_subtype, boilerplate (bool), create_object (bool), route,
+      skip_reason (accounting reason when create_object is false).
+    rules:
+      - {id: page_header, priority: 1, when: {field: label, in: [page_header]},
+         then: {region_type: page_header, object_type: page_header, boilerplate: true, create_object: false, skip_reason: furniture}, stop: true}
+      - {id: page_footer, priority: 2, when: {field: label, in: [page_footer]},
+         then: {region_type: page_footer, object_type: page_footer, boilerplate: true, create_object: false, skip_reason: furniture}, stop: true}
+      - {id: repeated_line, priority: 3, when: {field: is_boilerplate_line, eq: true},
+         then: {region_type: boilerplate, object_type: text_block, boilerplate: true, create_object: false, skip_reason: boilerplate}, stop: true}
+      - {id: furniture, priority: 4, when: {field: content_layer, in: [furniture]},
+         then: {region_type: boilerplate, object_type: text_block, boilerplate: true, create_object: false, skip_reason: furniture}, stop: true}
+      - {id: title, priority: 10, when: {field: label, in: [title]},
+         then: {region_type: title, object_type: heading, object_subtype: title, create_object: true}, stop: true}
+      - {id: section_header, priority: 11, when: {field: label, in: [section_header]},
+         then: {region_type: section_header, object_type: heading, create_object: true}, stop: true}
+      - {id: paragraph, priority: 20, when: {field: label, in: [text, paragraph, reference]},
+         then: {region_type: text, object_type: paragraph, create_object: true}, stop: true}
+      - {id: list_item, priority: 21, when: {field: label, in: [list_item]},
+         then: {region_type: list_item, object_type: list_item, create_object: true}, stop: true}
+      - {id: caption, priority: 22, when: {field: label, in: [caption]},
+         then: {region_type: caption, object_type: caption, create_object: true}, stop: true}
+      - {id: footnote, priority: 23, when: {field: label, in: [footnote]},
+         then: {region_type: footnote, object_type: footnote, create_object: true}, stop: true}
+      - {id: formula, priority: 24, when: {field: label, in: [formula]},
+         then: {region_type: formula, object_type: formula, create_object: true}, stop: true}
+      - {id: code, priority: 25, when: {field: label, in: [code]},
+         then: {region_type: text, object_type: text_block, object_subtype: code, create_object: true}, stop: true}
+      - {id: checkbox, priority: 26, when: {field: label, in: [checkbox_selected, checkbox_unselected]},
+         then: {region_type: form, object_type: key_value, object_subtype: checkbox, create_object: true}, stop: true}
+      - {id: document_index, priority: 30, when: {field: label, in: [document_index]},
+         then: {region_type: table, object_type: table, object_subtype: document_index, create_object: true}, stop: true}
+      - {id: table, priority: 31, when: {field: kind, in: [tables]},
+         then: {region_type: table, object_type: table, create_object: true}, stop: true}
+      - {id: picture, priority: 40, when: {field: kind, in: [pictures]},
+         then: {region_type: figure, object_type: figure, create_object: true, route: vlm_candidate}, stop: true}
+      - {id: key_value, priority: 50, when: {field: label, in: [key_value_region, form]},
+         then: {region_type: key_value, object_type: key_value, create_object: true}, stop: true}
+      - {id: fallback, priority: 100, when: null,
+         then: {region_type: text, object_type: text_block, create_object: true}}
+
+  # ------------------------------------------------------------------------------------------------------
+  - ruleset_key: docling_section_kinds
+    version: 1
+    description: >
+      Kind of section opened by a heading (data: {text, clause_no}). Items inside the section inherit the kind,
+      which text_object_types uses (e.g. "AARH : Arithmetic Average Roughness Height" in ABBREVIATIONS).
+    rules:
+      - {id: abbreviations, priority: 10,
+         when: {field: text, regex: "^\\W*(LIST\\s+OF\\s+)?(ABBREVIATIONS?|ACRONYMS)\\b", flags: i},
+         then: {section_kind: abbreviations}, stop: true}
+      - {id: definitions, priority: 20,
+         when: {field: text, regex: "^\\W*(DEFINITIONS?|TERMINOLOGY|GLOSSARY)\\b", flags: i},
+         then: {section_kind: definitions}, stop: true}
+      - {id: notes, priority: 30,
+         when: {field: text, regex: "^\\W*(GENERAL\\s+|SPECIAL\\s+)?NOTES?\\W*$", flags: i},
+         then: {section_kind: notes}, stop: true}
+      - {id: contents, priority: 40,
+         when: {field: text, regex: "^\\W*((TABLE\\s+OF\\s+)?CONTENTS?|INDEX)\\W*$", flags: i},
+         then: {section_kind: contents}, stop: true}
+      - {id: references, priority: 50,
+         when: {field: text, regex: "^\\W*(REFERENCES?|REFERENCE\\s+(DOCUMENTS|DRAWINGS)|CODES\\s+(AND|&)\\s+STANDARDS|APPLICABLE\\s+(CODES|STANDARDS|DOCUMENTS))\\b", flags: i},
+         then: {section_kind: references}, stop: true}
+
+  # ------------------------------------------------------------------------------------------------------
+  - ruleset_key: clause_numbering
+    version: 1
+    description: >
+      Clause numbering schemes. Data: {text, label, n_words, n_chars, ends_with_period}. Outputs: scheme,
+      clause_no ("{clause}"), rest ("{rest}" = text after the number), role (heading | item) and either
+      separator (level = number of separator-delimited parts, trailing zero parts ignored: 1.0 -> 1, 2.1.3 -> 3),
+      level (absolute) or relative_level (added to the level of the enclosing numbered clause).
+    rules:
+      - id: decimal_heading
+        priority: 10
+        when:
+          all:
+            - {field: text, regex: "^\\s*(?P<clause>\\d{1,2}(?:\\.\\d{1,3}){1,5}(?=\\.?\\s)|\\d{1,2}(?=\\.\\s))\\.?\\s+(?P<rest>[A-Z(\\[\"'].*)$", flags: s}
+            - {field: n_words, lte: 12}
+            - {field: ends_with_period, eq: false}
+        then: {scheme: decimal, clause_no: "{clause}", rest: "{rest}", separator: ".", role: heading}
+        stop: true
+      - id: decimal_item
+        priority: 11
+        when: {field: text, regex: "^\\s*(?P<clause>\\d{1,2}(?:\\.\\d{1,3}){1,5}(?=\\.?\\s)|\\d{1,2}(?=\\.\\s))\\.?\\s+(?P<rest>[A-Z(\\[\"'].*)$", flags: s}
+        then: {scheme: decimal, clause_no: "{clause}", rest: "{rest}", separator: ".", role: item}
+        stop: true
+      - id: named_division
+        priority: 20
+        when:
+          all:
+            - {field: text, regex: "^\\s*(?P<clause>(ANNEXURE|APPENDIX|ANNEX|ATTACHMENT|SECTION|PART|CHAPTER)[\\s\\-–]*[A-Z0-9IVX]{1,5})\\b[\\s:.\\-–]*(?P<rest>.*)$", flags: is}
+            - {any: [{field: label, in: [section_header, title]}, {field: n_words, lte: 8}]}
+        then: {scheme: named, clause_no: "{clause}", rest: "{rest}", level: 1, role: heading}
+        stop: true
+      - id: roman_item
+        priority: 30
+        when: {field: text, regex: "^\\s*\\((?P<clause>i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)\\)\\s+(?P<rest>\\S.*)$", flags: s}
+        then: {scheme: roman, clause_no: "({clause})", rest: "{rest}", relative_level: 2, role: item}
+        stop: true
+      - id: alpha_item
+        priority: 40
+        when: {field: text, regex: "^\\s*\\(?(?P<clause>[a-z])\\)\\s+(?P<rest>\\S.*)$", flags: s}
+        then: {scheme: alpha, clause_no: "{clause})", rest: "{rest}", relative_level: 1, role: item}
+        stop: true
+
+  # ------------------------------------------------------------------------------------------------------
+  - ruleset_key: text_object_types
+    version: 1
+    description: >
+      Final object type of a text item. Data: {text, base_type, label, section_kind, n_words, n_chars,
+      clause_scheme, clause_role}. Outputs: object_type, optional object_subtype, optional structured (dict,
+      may use regex named groups). No match -> keep the base type.
+    rules:
+      - id: toc_entry
+        priority: 5
+        when:
+          all:
+            - {field: section_kind, in: [contents]}
+            - {field: base_type, in: [paragraph, list_item, text_block]}
+            - {field: text, regex: "^(?P<entry>.+?)(\\s*\\.{2,}\\s*|\\s+)(?P<page>\\d{1,4})\\s*$", flags: s}
+        then: {object_type: toc_entry, structured: {entry: "{entry}", page: "{page}"}}
+        stop: true
+      - id: abbreviation_in_section
+        priority: 10
+        when:
+          all:
+            - {field: section_kind, in: [abbreviations]}
+            - {field: base_type, in: [paragraph, list_item, text_block, table_row]}
+            - {field: text, regex: "^\\W*(?P<abbr>[A-Za-z][A-Za-z0-9&/.()\\-]{0,19}?)\\s*(?:[:=–—\t]|\\s-\\s)\\s*(?P<expansion>\\S.*?)\\s*$", flags: s}
+        then: {object_type: abbreviation, structured: {abbr: "{abbr}", expansion: "{expansion}"}}
+        stop: true
+      - id: definition_in_section
+        priority: 15
+        when:
+          all:
+            - {field: section_kind, in: [definitions]}
+            - {field: base_type, in: [paragraph, list_item, text_block, table_row]}
+            - {field: text, regex: "^\\W*(?P<term>[^:=–—]{2,60}?)\\s*(?:[:=–—]|\\s-\\s)\\s*(?P<definition>\\S.*?)\\s*$", flags: s}
+        then: {object_type: definition, structured: {term: "{term}", definition: "{definition}"}}
+        stop: true
+      - id: warning
+        priority: 20
+        when:
+          all:
+            - {field: base_type, in: [paragraph, list_item, text_block]}
+            - {field: text, regex: "^\\W*(WARNING|DANGER)\\b"}
+        then: {object_type: warning}
+        stop: true
+      - id: caution
+        priority: 21
+        when:
+          all:
+            - {field: base_type, in: [paragraph, list_item, text_block]}
+            - {field: text, regex: "^\\W*CAUTION\\b"}
+        then: {object_type: caution}
+        stop: true
+      - id: note_prefix
+        priority: 30
+        when:
+          all:
+            - {field: base_type, in: [paragraph, list_item, text_block]}
+            - {field: text, regex: "^\\W*NOTES?\\b\\s*(?:\\d+\\s*)?[:.)\\-–]", flags: i}
+        then: {object_type: note}
+        stop: true
+      - id: note_in_section
+        priority: 31
+        when:
+          all:
+            - {field: section_kind, in: [notes]}
+            - {field: base_type, in: [paragraph, list_item, text_block]}
+        then: {object_type: note}
+        stop: true
+      - id: abbreviation_inline
+        priority: 40
+        when:
+          all:
+            - {field: base_type, in: [paragraph, list_item, text_block]}
+            - {field: n_words, lte: 12}
+            - {field: text, regex: "^\\W*(?P<abbr>[A-Z][A-Z0-9&/]{1,9})\\s*[:=]\\s*(?P<expansion>[A-Z][A-Za-z].*?)\\s*$", flags: s}
+        then: {object_type: abbreviation, object_subtype: inline, structured: {abbr: "{abbr}", expansion: "{expansion}"}}
+        stop: true
+      - id: requirement
+        priority: 50
+        when:
+          all:
+            - {field: base_type, in: [paragraph, list_item, text_block]}
+            - {field: text, regex: "\\b(?P<modal>shall|must|is\\s+required\\s+to|are\\s+required\\s+to)\\b", flags: i}
+        then: {object_type: requirement, structured: {modal: "{modal}"}}
+        stop: true
+      - id: recommendation
+        priority: 60
+        when:
+          all:
+            - {field: base_type, in: [paragraph, list_item, text_block]}
+            - {field: text, regex: "\\b(should|is\\s+recommended)\\b", flags: i}
+        then: {object_subtype: recommendation}
+        stop: true
+
+  # ------------------------------------------------------------------------------------------------------
+  - ruleset_key: table_header_detection
+    version: 1
+    description: >
+      Fallback when Docling gives no column_header flags: is the first row a header? Data: {row_text, n_cells,
+      n_nonempty, numeric_share, next_numeric_share}. Output {is_header: bool}.
+    rules:
+      - id: header_keywords
+        priority: 10
+        when:
+          all:
+            - {field: numeric_share, lte: 0.34}
+            - {field: row_text, regex: "\\b(S\\.?\\s?NO|SL\\.?\\s?NO|SR\\.?\\s?NO|ITEM(\\s+NO)?|DESCRIPTION|DOC(UMENT)?\\.?\\s*NO|DRG\\.?\\s*NO|DRAWING\\s+NO|TITLE|REV(ISION)?|QTY|QUANTITY|UOM|REMARKS?|TAG\\s*NO|PARAMETERS?|VALUE|SIZE|MATERIAL)\\b", flags: i}
+        then: {is_header: true}
+        stop: true
+      - id: text_over_numbers
+        priority: 20
+        when:
+          all:
+            - {field: numeric_share, eq: 0}
+            - {field: next_numeric_share, gt: 0}
+            - {field: n_nonempty, gte: 2}
+        then: {is_header: true}
+        stop: true
+      - {id: default, priority: 100, when: null, then: {is_header: false}}
+
+  # ------------------------------------------------------------------------------------------------------
+  - ruleset_key: units
+    version: 1
+    description: >
+      Units. phase=extract: find a unit token in a column header (group "unit"). phase=value: number + unit in
+      a cell (groups "num", "unit"). phase=normalize: data {unit_raw (lower-cased, trailing dots stripped)} ->
+      {unit, quantity}. A unit is accepted only when it normalizes.
+    rules:
+      # extract (headers)
+      - {id: hdr_parens, priority: 1, when: {field: text, regex: "\\((?P<unit>[^()]{1,15})\\)\\s*$"}, then: {phase: extract, unit: "{unit}"}}
+      - {id: hdr_brackets, priority: 2, when: {field: text, regex: "\\[(?P<unit>[^\\[\\]]{1,15})\\]\\s*$"}, then: {phase: extract, unit: "{unit}"}}
+      - {id: hdr_in, priority: 3, when: {field: text, regex: "\\bin\\s+(?P<unit>[^\\s,()]{1,12})\\s*$", flags: i}, then: {phase: extract, unit: "{unit}"}}
+      - {id: hdr_comma, priority: 4, when: {field: text, regex: ",\\s*(?P<unit>[^\\s,()]{1,12})\\s*$"}, then: {phase: extract, unit: "{unit}"}}
+      - {id: hdr_last_token, priority: 5, when: {field: text, regex: "\\s(?P<unit>[^\\s,()]{1,12})\\s*$"}, then: {phase: extract, unit: "{unit}"}}
+      # value (cells)
+      - {id: val_number_unit, priority: 10,
+         when: {field: text, regex: "^\\s*(?P<num>[-+]?\\d[\\d,]*(?:\\.\\d+)?)\\s*(?P<unit>[A-Za-z°%µ\"/²³().0-9]{1,12})\\s*$"},
+         then: {phase: value, num: "{num}", unit: "{unit}"}}
+      # normalize (unit_raw is lower-cased)
+      - {id: u_mm, when: {field: unit_raw, in: [mm, millimetre, millimeter, millimetres, millimeters]}, then: {phase: normalize, unit: mm, quantity: length}}
+      - {id: u_cm, when: {field: unit_raw, in: [cm, centimetre, centimeter]}, then: {phase: normalize, unit: cm, quantity: length}}
+      - {id: u_m, when: {field: unit_raw, in: [m, mtr, mtrs, metre, meter, metres, meters, rmt]}, then: {phase: normalize, unit: m, quantity: length}}
+      - {id: u_km, when: {field: unit_raw, in: [km]}, then: {phase: normalize, unit: km, quantity: length}}
+      - {id: u_in, when: {field: unit_raw, in: [in, inch, inches, "\""]}, then: {phase: normalize, unit: in, quantity: length}}
+      - {id: u_ft, when: {field: unit_raw, in: [ft, feet, foot]}, then: {phase: normalize, unit: ft, quantity: length}}
+      - {id: u_nb, when: {field: unit_raw, in: [nb, dn, nps]}, then: {phase: normalize, unit: NB, quantity: nominal_size}}
+      - {id: u_mm2, when: {field: unit_raw, in: [mm2, "mm²", sq.mm, sqmm, sq mm]}, then: {phase: normalize, unit: mm2, quantity: area}}
+      - {id: u_m2, when: {field: unit_raw, in: [m2, "m²", sq.m, sqm, sq m]}, then: {phase: normalize, unit: m2, quantity: area}}
+      - {id: u_m3, when: {field: unit_raw, in: [m3, "m³", cum, cu.m]}, then: {phase: normalize, unit: m3, quantity: volume}}
+      - {id: u_l, when: {field: unit_raw, in: [l, ltr, litre, liter, litres, liters]}, then: {phase: normalize, unit: L, quantity: volume}}
+      - {id: u_kg, when: {field: unit_raw, in: [kg, kgs, kilogram, kilograms]}, then: {phase: normalize, unit: kg, quantity: mass}}
+      - {id: u_g, when: {field: unit_raw, in: [g, gm, gram, grams]}, then: {phase: normalize, unit: g, quantity: mass}}
+      - {id: u_t, when: {field: unit_raw, in: [t, mt, te, tonne, tonnes, ton, tons]}, then: {phase: normalize, unit: t, quantity: mass}}
+      - {id: u_n, when: {field: unit_raw, in: [n]}, then: {phase: normalize, unit: N, quantity: force}}
+      - {id: u_kn, when: {field: unit_raw, in: [kn]}, then: {phase: normalize, unit: kN, quantity: force}}
+      - {id: u_pa, when: {field: unit_raw, in: [pa]}, then: {phase: normalize, unit: Pa, quantity: pressure}}
+      - {id: u_kpa, when: {field: unit_raw, in: [kpa, kpa(g), kpag]}, then: {phase: normalize, unit: kPa, quantity: pressure}}
+      - {id: u_mpa, when: {field: unit_raw, in: [mpa, "n/mm2", "n/mm²"]}, then: {phase: normalize, unit: MPa, quantity: pressure}}
+      - {id: u_bar, when: {field: unit_raw, in: [bar, bar(g), barg, bar(a), bara]}, then: {phase: normalize, unit: bar, quantity: pressure}}
+      - {id: u_psi, when: {field: unit_raw, in: [psi, psig, psia]}, then: {phase: normalize, unit: psi, quantity: pressure}}
+      - {id: u_kgcm2, when: {field: unit_raw, in: [kg/cm2, "kg/cm²", kg/cm2g, kg/cm2(g), "kg/cm²(g)", kgf/cm2]}, then: {phase: normalize, unit: kg/cm2, quantity: pressure}}
+      - {id: u_degc, when: {field: unit_raw, in: ["°c", "ºc", degc, deg c, deg.c, celsius]}, then: {phase: normalize, unit: degC, quantity: temperature}}
+      - {id: u_degf, when: {field: unit_raw, in: ["°f", degf, deg f, fahrenheit]}, then: {phase: normalize, unit: degF, quantity: temperature}}
+      - {id: u_m3h, when: {field: unit_raw, in: [m3/h, m3/hr, "m³/h", "m³/hr", cum/h, cum/hr]}, then: {phase: normalize, unit: m3/h, quantity: volumetric_flow}}
+      - {id: u_kgh, when: {field: unit_raw, in: [kg/h, kg/hr]}, then: {phase: normalize, unit: kg/h, quantity: mass_flow}}
+      - {id: u_th, when: {field: unit_raw, in: [t/h, t/hr, tph]}, then: {phase: normalize, unit: t/h, quantity: mass_flow}}
+      - {id: u_kw, when: {field: unit_raw, in: [kw]}, then: {phase: normalize, unit: kW, quantity: power}}
+      - {id: u_mw, when: {field: unit_raw, in: [mw]}, then: {phase: normalize, unit: MW, quantity: power}}
+      - {id: u_w, when: {field: unit_raw, in: [w, watt, watts]}, then: {phase: normalize, unit: W, quantity: power}}
+      - {id: u_hp, when: {field: unit_raw, in: [hp]}, then: {phase: normalize, unit: hp, quantity: power}}
+      - {id: u_v, when: {field: unit_raw, in: [v, volt, volts]}, then: {phase: normalize, unit: V, quantity: voltage}}
+      - {id: u_kv, when: {field: unit_raw, in: [kv]}, then: {phase: normalize, unit: kV, quantity: voltage}}
+      - {id: u_a, when: {field: unit_raw, in: [a, amp, amps, ampere]}, then: {phase: normalize, unit: A, quantity: current}}
+      - {id: u_hz, when: {field: unit_raw, in: [hz]}, then: {phase: normalize, unit: Hz, quantity: frequency}}
+      - {id: u_rpm, when: {field: unit_raw, in: [rpm]}, then: {phase: normalize, unit: rpm, quantity: rotational_speed}}
+      - {id: u_pct, when: {field: unit_raw, in: ["%", percent, "% w/w", "% v/v"]}, then: {phase: normalize, unit: "%", quantity: ratio}}
+      - {id: u_s, when: {field: unit_raw, in: [s, sec, secs, seconds]}, then: {phase: normalize, unit: s, quantity: time}}
+      - {id: u_min, when: {field: unit_raw, in: [min, mins, minutes]}, then: {phase: normalize, unit: min, quantity: time}}
+      - {id: u_h, when: {field: unit_raw, in: [h, hr, hrs, hours]}, then: {phase: normalize, unit: h, quantity: time}}
+      - {id: u_nos, when: {field: unit_raw, in: [nos, no, nos., each, ea, set, sets]}, then: {phase: normalize, unit: nos, quantity: count}}
+
+  # ------------------------------------------------------------------------------------------------------
+  - ruleset_key: docling_params
+    version: 1
+    description: >
+      Parameters of the Docling reader. diagram_picture_classes is the B -> A contract: pictures whose Docling
+      class is listed (with confidence >= picture_min_confidence) get Region(region_type=figure,
+      route=vlm_candidate, metadata.picture_class/picture_confidence) and are read by vlm_diagrams.
+    rules:
+      - id: params
+        kind: params
+        then:
+          diagram_picture_classes: [engineering_drawing, cad_drawing, flow_chart, electrical_diagram]
+          picture_min_confidence: 0.5
+          # object type of fragments 2..n of a multi-page item (a heading fragment must not open a new section)
+          continuation_types: {heading: text_block}
+          max_picture_classes_kept: 3
+
+  # ------------------------------------------------------------------------------------------------------
+  - ruleset_key: docling_group_map
+    version: 1
+    description: >
+      Docling groups. Data: {label, n_children}. Outputs: create_object + object_type (list groups become a
+      `list` object; its list_item children get parent_object_id = list, HAS_LIST_ITEM and NEXT_LIST_ITEM edges)
+      or skip_reason (structural groups: their children are accounted one by one).
+    rules:
+      - {id: list, priority: 10, when: {field: label, in: [list, ordered_list]},
+         then: {create_object: true, object_type: list, region_type: list}, stop: true}
+      - {id: empty_group, priority: 20, when: {field: n_children, eq: 0},
+         then: {create_object: false, skip_reason: empty}, stop: true}
+      - {id: structural, priority: 100, when: null,
+         then: {create_object: false, skip_reason: structural_group}}
+
+  # ------------------------------------------------------------------------------------------------------
+  - ruleset_key: picture_class_map
+    version: 1
+    description: >
+      Docling picture class (document_figure_classifier_v2 labels) -> normalized object type. Data:
+      {picture_class, picture_confidence, classified (bool), confident (bool), is_diagram (bool)}.
+      Outputs: object_type, object_subtype, route (vlm_candidate | null). The figure region keeps
+      region_type figure; observed_type of the object is the Docling class.
+    rules:
+      - {id: diagram, priority: 1, when: {field: is_diagram, eq: true},
+         then: {object_type: figure, object_subtype: diagram, route: vlm_candidate}, stop: true}
+      - {id: unclassified, priority: 2, when: {field: classified, eq: false},
+         then: {object_type: figure, route: vlm_candidate}, stop: true}
+      - {id: low_confidence, priority: 3, when: {field: confident, eq: false},
+         then: {object_type: figure, route: vlm_candidate}, stop: true}
+      - {id: stamp_or_signature, priority: 10, when: {field: picture_class, in: [stamp, signature]},
+         then: {object_type: stamp_or_signature, route: null}, stop: true}
+      - {id: logo_icon_code, priority: 11, when: {field: picture_class, regex: "^(?P<cls>logo|icon|bar_code|qr_code)$"},
+         then: {object_type: image_graphic, object_subtype: "{cls}", route: null}, stop: true}
+      - {id: photo, priority: 12,
+         when: {field: picture_class, in: [photograph, natural_image, full_page_image, page_thumbnail, screenshot,
+                                           screenshot_from_computer, screenshot_from_manual, remote_sensing]},
+         then: {object_type: image_graphic, object_subtype: photo, route: null}, stop: true}
+      - {id: chart, priority: 13,
+         when: {field: picture_class, in: [bar_chart, box_plot, line_chart, pie_chart, scatter_plot, scatter_chart,
+                                           stacked_bar_chart, heatmap, other_chart, table]},
+         then: {object_type: figure, object_subtype: chart, route: null}, stop: true}
+      - {id: map, priority: 14, when: {field: picture_class, in: [geographical_map, topographical_map, map]},
+         then: {object_type: figure, object_subtype: map, route: null}, stop: true}
+      - {id: other, priority: 100, when: null, then: {object_type: figure, route: null}}
+
+  # ------------------------------------------------------------------------------------------------------
+  - ruleset_key: table_continuation
+    version: 1
+    description: >
+      Is a table the next fragment of the previous table of the same TOC document? Data: {has_prev, page_gap,
+      same_n_cols, header_repeats (first row equals the previous fragment's header row), has_own_header,
+      is_first_content (nothing but boilerplate before it on its page), prev_last_on_page (the previous table
+      was the last content of its page), has_caption}. Outputs: continues (bool), confidence, method.
+    rules:
+      - id: repeated_header
+        priority: 10
+        when:
+          all:
+            - {field: has_prev, eq: true}
+            - {field: page_gap, eq: 1}
+            - {field: same_n_cols, eq: true}
+            - {field: header_repeats, eq: true}
+            - {field: prev_last_on_page, eq: true}
+        then: {continues: true, confidence: 0.95, method: repeated_header}
+        stop: true
+      - id: headerless_first_on_page
+        priority: 20
+        when:
+          all:
+            - {field: has_prev, eq: true}
+            - {field: page_gap, eq: 1}
+            - {field: same_n_cols, eq: true}
+            - {field: is_first_content, eq: true}
+            - {field: prev_last_on_page, eq: true}
+            - {field: has_own_header, eq: false}
+        then: {continues: true, confidence: 0.9, method: headerless_continuation}
+        stop: true
+      - id: first_on_page_after_table
+        priority: 30
+        when:
+          all:
+            - {field: has_prev, eq: true}
+            - {field: page_gap, eq: 1}
+            - {field: same_n_cols, eq: true}
+            - {field: is_first_content, eq: true}
+            - {field: prev_last_on_page, eq: true}
+            - {field: has_caption, eq: false}
+        then: {continues: true, confidence: 0.75, method: layout_continuation}
+        stop: true
+      - {id: default, priority: 100, when: null, then: {continues: false}}
+
+# --------------------------------------------------------------------------------------------------------
+# Vocabularies used by this reader (labels shared with the master-prompt taxonomy list; other readers may seed
+# the same keys - keep labels consistent).
+taxonomies:
+  object_type:
+    - {key: heading, label: Heading, description: "Section or clause heading (Docling section_header/title or a short numbered clause)"}
+    - {key: section, label: Section, description: "A document section (heading + content)"}
+    - {key: paragraph, label: Paragraph, description: "Body text paragraph"}
+    - {key: text_block, label: Text block, description: "Text that is not clearly a paragraph (code, unlabeled text)"}
+    - {key: list_item, label: List item, description: "Bulleted or numbered list entry"}
+    - {key: caption, label: Caption, description: "Caption of a table or figure"}
+    - {key: footnote, label: Footnote, description: "Footnote text"}
+    - {key: table, label: Table, description: "Table (rows/cells in extracted_tables)"}
+    - {key: table_row, label: Table row, description: "Row of a table"}
+    - {key: table_cell, label: Table cell, description: "Cell of a table"}
+    - {key: figure, label: Figure, description: "Picture / chart / embedded drawing"}
+    - {key: note, label: Note, description: "NOTE / NOTES item"}
+    - {key: warning, label: Warning, description: "WARNING / DANGER statement"}
+    - {key: caution, label: Caution, description: "CAUTION statement"}
+    - {key: instruction, label: Instruction, description: "Instruction to perform an action"}
+    - {key: requirement, label: Requirement, description: "Normative statement (shall / must / is required to)"}
+    - {key: specification, label: Specification, description: "Specified value or property"}
+    - {key: abbreviation, label: Abbreviation, description: "Abbreviation with expansion {abbr, expansion}"}
+    - {key: definition, label: Definition, description: "Defined term {term, definition}"}
+    - {key: formula, label: Formula, description: "Formula / equation (formulas table)"}
+    - {key: equation, label: Equation, description: "Equation"}
+    - {key: key_value, label: Key-value pair, description: "Form field / key-value pair {key, value}"}
+    - {key: standard_reference, label: Standard reference, description: "Reference to a code or standard"}
+    - {key: document_reference, label: Document reference, description: "Reference to another document"}
+    - {key: revision, label: Revision, description: "Revision entry"}
+    - {key: title_block, label: Title block, description: "Drawing title block"}
+    - {key: toc_entry, label: TOC entry, description: "Contents / index line {entry, page}"}
+    - {key: legend, label: Legend, description: "Legend block"}
+    - {key: legend_entry, label: Legend entry, description: "Legend entry"}
+    - {key: list, label: List, description: "Docling list group; list items are its children (HAS_LIST_ITEM / NEXT_LIST_ITEM)"}
+    - {key: image_graphic, label: Image or graphic, description: "Logo, icon, photo, bar/QR code (classified, not read by the VLM)"}
+    - {key: stamp_or_signature, label: Stamp or signature, description: "Stamp or signature picture"}
+  region_type:
+    - {key: page_header, label: Page header, description: "Running page header (boilerplate)"}
+    - {key: page_footer, label: Page footer, description: "Running page footer (boilerplate)"}
+    - {key: boilerplate, label: Boilerplate, description: "Text repeated across pages (triage boilerplate)"}
+    - {key: title, label: Title, description: "Document title"}
+    - {key: section_header, label: Section header, description: "Section heading"}
+    - {key: text, label: Text, description: "Body text"}
+    - {key: list_item, label: List item, description: "List entry"}
+    - {key: caption, label: Caption, description: "Caption"}
+    - {key: footnote, label: Footnote, description: "Footnote"}
+    - {key: formula, label: Formula, description: "Formula"}
+    - {key: table, label: Table, description: "Table"}
+    - {key: figure, label: Figure, description: "Picture / chart"}
+    - {key: key_value, label: Key-value region, description: "Key-value / form region"}
+    - {key: form, label: Form, description: "Form element"}
+    - {key: list, label: List, description: "List group"}

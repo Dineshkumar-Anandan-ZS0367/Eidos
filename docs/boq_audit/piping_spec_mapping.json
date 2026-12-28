@@ -1,0 +1,126 @@
+{
+ "spec": {
+  "signature": 2,
+  "item_field": "Item Type",
+  "low_field": "Lower Size (Inch)",
+  "high_field": "Upper Size (Inch)",
+  "schedule_field": "Sch/ Thk (mm)",
+  "material_field": "Material",
+  "description_field": "Description",
+  "standard_field": "Dmn. STD",
+  "code_field": "Commodity Code",
+  "class_pattern": "Pipe Class : ([A-Z0-9]+)",
+  "pipe_items": [
+   "PIPE"
+  ],
+  "headers": [
+   "Input Id.",
+   "Item Type",
+   "Lower Size (Inch)",
+   "Upper Size (Inch)",
+   "Sch/ Thk (mm)",
+   "Dmn. STD",
+   "Material",
+   "Description",
+   "Commodity Code",
+   "Note No"
+  ]
+ },
+ "attributes": {
+  "class": "pipe_class",
+  "size": "size_inch",
+  "material": "material",
+  "rating_schedule": "rating",
+  "end_face": "face_finish",
+  "standard": "standard"
+ },
+ "item_map": {
+  "BLIND FLANGE": [
+   "FLNG.BLIND"
+  ],
+  "BLIND FLANGE WITH DAVIT ARM": [
+   "FLNG.BLIND"
+  ],
+  "CAP": [
+   "CAP"
+  ],
+  "CONC REDUCER": [
+   "REDUC.CONC"
+  ],
+  "CONC SWAGE": [
+   "SWAGE.CONC"
+  ],
+  "ECC REDUCER": [
+   "REDUC.ECC"
+  ],
+  "ELBOW 45\u2070": [
+   "ELBOW.45"
+  ],
+  "ELBOW 90\u2070": [
+   "ELBOW.90"
+  ],
+  "EQ TEE": [
+   "T.EQUAL"
+  ],
+  "FULL CPLG": [
+   "CPLNG.FULL"
+  ],
+  "GASKET": [
+   "GASKET"
+  ],
+  "HALF CPLG": [
+   "CPLNG.HALF"
+  ],
+  "M/C BOLTS": [
+   "BOLT.M/C"
+  ],
+  "PIPE": [
+   "PIPE"
+  ],
+  "RED TEE": [
+   "T.RED"
+  ],
+  "SB (FIG 8) FLANGE": [
+   "FLNG.FIG.8"
+  ],
+  "SO FLANGE": [
+   "FLNG.SO"
+  ],
+  "SPCR & BLIND": [
+   "SPCR&BLND"
+  ],
+  "STUD BOLTS": [
+   "BOLT.STUD"
+  ],
+  "WN FLANGE": [
+   "FLNG.WN"
+  ]
+ },
+ "item_reasons": {
+  "BLIND FLANGE": "",
+  "BLIND FLANGE WITH DAVIT ARM": "",
+  "CAP": "",
+  "CONC REDUCER": "",
+  "CONC SWAGE": "",
+  "ECC REDUCER": "",
+  "ELBOW 45\u2070": "",
+  "ELBOW 90\u2070": "",
+  "EQ TEE": "",
+  "FULL CPLG": "",
+  "GASKET": "",
+  "HALF CPLG": "",
+  "M/C BOLTS": "",
+  "PIPE": "",
+  "RED TEE": "",
+  "SB (FIG 8) FLANGE": "",
+  "SO FLANGE": "",
+  "SPCR & BLIND": "",
+  "STUD BOLTS": "",
+  "WN FLANGE": ""
+ },
+ "no_size_check": [
+  "M/C BOLTS",
+  "STUD BOLTS"
+ ],
+ "notes": []
+}

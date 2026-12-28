@@ -1,0 +1,28 @@
+# BOQ Copilot - column semantics (eidos.copilot.semantics; Phase 2 of docs/Accuracy-Enrich/copilot-evidence.md).
+# What each column of an approved sheet means and what answering it needs, computed from the sheet's own rows -
+# never from column names or positions. The thresholds below drive the deterministic attribute-role analysis:
+#   identity       greedy: an attribute joins the identity when it tells apart at least `min_separated_rows` rows
+#                  (and `min_separated_share` of the item rows) that are still identical (item, class, size; a rating
+#                  that separates 150# / 300# twins)
+#   consistency    two-way re-encoding of another attribute (size in mm <-> size in inch) on `consistency_share` of
+#                  the rows where both are filled (data errors allowed); checked, never filtered on
+#   context        one value for every row
+#   specification  every other attribute (material, face, standard): verified against a specification, never
+#                  required next to a quantity
+# Code defaults (eidos.copilot.semantics.DEFAULTS) equal the rule below (tested).
+rulesets:
+  - ruleset_key: copilot_semantics
+    version: 1
+    description: >-
+      BOQ Copilot column semantics - thresholds of the identity / consistency / specification analysis, the target
+      unit dimensions that are usually computed, and which column roles are targets / derived.
+    rules:
+      - id: defaults
+        then:
+          min_separated_rows: 2
+          min_separated_share: 0.005
+          consistency_share: 0.8
+          consistency_min_rows: 5
+          computed_dimensions: [length, area, volume, weight]
+          target_roles: [dimension, quantity, revision_quantity]
+          derived_roles: [total, amount, contingency]

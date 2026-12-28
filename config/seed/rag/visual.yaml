@@ -1,0 +1,61 @@
+# Evidence RAG - visual (ColQwen) index: the `visual_index` background stage and visual search (package V).
+# Settings = code defaults (eidos.rag.visual_store.DEFAULTS, identical) < ruleset `visual_defaults` < the processing
+# profile's `visual` block < per-call overrides (CLI / tests). Changing a value marked [config_hash] makes every
+# indexed unit stale (re-embedded by the next `evidence` run or `eidos visual-reindex VID --stale-only`).
+rulesets:
+  - ruleset_key: visual_defaults
+    version: 1
+    description: Defaults for the visual (ColQwen) index - collection, image sizes, search prefetch
+    rules:
+      - id: defaults
+        then:
+          enabled: true
+          provider_key: colqwen               # Admin role "Visual embedding (ColQwen)"
+          collection: eidos_visual
+          # uuid5 namespace for deterministic point ids (change only together with dropping the collection)
+          point_namespace: 6f1d2a7c-3b9e-5c40-9a8d-1e2f3a4b5c6d
+          payload_version: 1                  # [config_hash]
+          units: [page_image, view_crop]
+          page_max_side: 1536                 # [config_hash] px of the page image (server caps ~1750 vectors)
+          view_max_side: 1280                 # [config_hash] px of a drawing view crop
+          view_dpi: 200                       # [config_hash] crop render dpi (capped by view_max_side)
+          max_section_path: 6                 # section_path titles kept in the payload
+          max_title_chars: 160
+          max_object_ids: 20                  # object ids per view payload (drawing_view object first)
+          page_workers: 8                     # cap; also <= provider max_concurrency and <= 16 (DB pool)
+          unit_parallel: 4                    # embedding threads per page (the provider semaphore caps calls)
+          prefer_grpc: true                   # upserts over gRPC (port 6334) when reachable, else REST
+          grpc_port: 6334
+          cache_vectors: false                # float16 .npy copy of each multivector (storage key visual_vectors)
+          # ---- search
+          prefetch_limit: 200                 # pooled ANN candidates rescored by exact MAX_SIM
+          text_prefetch_limit: 100            # candidates restricted to the pages of text / lexical hits
+          exhaustive_max_units: 2000          # filtered scope <= this: skip the pooled prefetch (exact MAX_SIM)
+          query_cache_size: 256               # query multivector LRU (model, config, text)
+          rescore: true                       # rescore int8-quantized candidates with the float16 originals
+
+  - ruleset_key: visual_units
+    version: 1
+    description: >
+      Which drawing_extract `view` regions become `view_crop` visual units (first matching rule wins:
+      include true/false). Params - min_view_area_frac / max_views_per_page are overridden by the profile's
+      visual block when it sets them. [config_hash] covers these values.
+    rules:
+      - id: params
+        kind: params
+        then:
+          min_view_area_frac: 0.03            # of the page area
+          max_views_per_page: 12              # largest views first
+          skip_nested_in_selected: false      # true: a view inside a selected view is covered by that crop
+      - id: skip_text_panels
+        priority: 10
+        when: {field: region_subtype, in: [legend, notes, title_block, revision_table, ref_table, boilerplate]}
+        then: {include: false}
+      - id: skip_rejected
+        priority: 20
+        when: {field: status, in: [rejected]}
+        then: {include: false}
+      - id: default
+        priority: 100
+        when: null
+        then: {include: true}

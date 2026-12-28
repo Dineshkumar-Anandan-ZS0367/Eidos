@@ -1,0 +1,207 @@
+# Classified knowledge graph (agent G): how page content is placed in the classified page tree.
+#
+#   page -> category (Text, Table, Drawing, Document metadata, Engineering entities, Residual & coverage)
+#        -> group (Header, Paragraph, Section heading, ... Drawing region / View, Title block, ...)
+#        -> items (objects, regions, tables -> rows -> cells, entities, references, coverage, review)
+#
+# Read by eidos.ui_data.classified (code fallback = the same mapping in FALLBACK_RULES / FALLBACK_PARAMS there).
+#
+# Rule data (one dict per object / region, evaluated with eidos.registry.rules, first match by priority):
+#   object: {node: object, object_type, object_subtype, observed_type, extraction_method}
+#   region: {node: region, region_type, region_subtype, detector}
+# Outputs:
+#   category      text | table | drawing | metadata | entities | residual  (null = not shown as a tree node)
+#   group         key of `groups` below
+#   nest          none | parent | view | parent_or_view
+#                   parent  = under the parent object (parent_object_id) when it is in the tree
+#                   view    = under the nearest drawing region (region chain, else an IN_VIEW edge target)
+#   nested_group  group used when the item is nested (default: group)
+#   nest_edge     rel type of an outgoing stored edge whose target becomes the parent (e.g. CAPTION_OF)
+rulesets:
+  - ruleset_key: graph_categories
+    version: 1
+    description: Classified page tree (meta-graph) - object / region type -> category / group / nesting
+    rules:
+      - id: params
+        kind: params
+        then:
+          limit_per_group: 50          # items per group before a `more` count (API ?limit_per_group=)
+          max_cells_per_row: 40
+          max_links: 2000
+          coverage_stage: coverage     # roll-up stage for a page's coverage state
+          categories:
+            - {key: text, label: Text objects, color: blue}
+            - {key: table, label: Table objects, color: orange}
+            - {key: drawing, label: Drawing objects, color: green}
+            - {key: metadata, label: Document metadata objects, color: amber}
+            - {key: entities, label: Engineering entities, color: pink}
+            - {key: residual, label: "Residual & coverage", color: red}
+          groups:
+            # text
+            header: {label: Header, category: text, order: 10}
+            section_heading: {label: Section heading, category: text, order: 20}
+            paragraph: {label: Paragraph, category: text, order: 30}
+            note_instruction: {label: Note / Instruction, category: text, order: 40}
+            list: {label: Numbered or lettered list, category: text, order: 50}
+            list_item: {label: List item, category: text, order: 51}
+            text_label: {label: Text label, category: text, order: 60}
+            toc_entry: {label: TOC entry, category: text, order: 65}
+            formula: {label: Formula, category: text, order: 70}
+            boilerplate: {label: Boilerplate, category: text, order: 80}
+            footer: {label: Footer / page number, category: text, order: 90}
+            other_text: {label: Other text, category: text, order: 99}
+            # tables
+            table_title: {label: Table title, category: table, order: 10}
+            column_header: {label: Column header, category: table, order: 20}
+            table: {label: Table, category: table, order: 30}
+            table_row: {label: Table row, category: table, order: 40}
+            table_cell: {label: Table cell, category: table, order: 45}
+            revision_table: {label: Revision table, category: table, order: 50}
+            revision_entry: {label: Revision entry, category: table, order: 55}
+            # drawings
+            drawing_region: {label: Drawing region / View, category: drawing, order: 10}
+            drawing_view: {label: View label, category: drawing, order: 15}
+            diagram_summary: {label: Diagram summary, category: drawing, order: 18}
+            symbol: {label: Symbol / Equipment symbol, category: drawing, order: 20}
+            equipment_tag: {label: Equipment tag, category: drawing, order: 30}
+            line_pipe: {label: Line / Pipe, category: drawing, order: 40}
+            connection: {label: Connection / Junction, category: drawing, order: 50}
+            legend: {label: Legend / Symbol key, category: drawing, order: 60}
+            legend_entry: {label: Legend entry, category: drawing, order: 61}
+            dimension: {label: Dimension / Level annotation, category: drawing, order: 70}
+            grid: {label: Drawing grid, category: drawing, order: 80}
+            callout: {label: Callout / Reference marker, category: drawing, order: 90}
+            figure: {label: Figure / image, category: drawing, order: 95}
+            other_drawing: {label: Other drawing item, category: drawing, order: 99}
+            # document metadata
+            title_block: {label: Title block, category: metadata, order: 10}
+            fields_project: {label: Project / client fields, category: metadata, order: 11}
+            fields_number: {label: Drawing number / revision fields, category: metadata, order: 12}
+            fields_people: {label: Prepared / checked / approved fields, category: metadata, order: 13}
+            fields_other: {label: Other fields, category: metadata, order: 14}
+            document_metadata: {label: Page metadata summary, category: metadata, order: 20}
+            datasheet: {label: Datasheet, category: metadata, order: 30}
+            datasheet_field: {label: Datasheet field, category: metadata, order: 31}
+            reference: {label: Reference to another drawing, category: metadata, order: 40}
+            resolved_reference: {label: Resolved reference, category: metadata, order: 41}
+            stamp: {label: Stamp / signature, category: metadata, order: 50}
+            # residual & coverage
+            residual_text: {label: Residual text, category: residual, order: 10}
+            residual_region: {label: Residual region, category: residual, order: 20}
+            coverage: {label: Coverage, category: residual, order: 30}
+            review: {label: Open review items, category: residual, order: 40}
+          # title block structured_content.fields -> field group (first match; unknown fields -> fields_other)
+          title_block_types: [title_block]
+          title_block_field_groups:
+            fields_project: [project, client, consultant, contractor, owner, job_number, unit, service, item_no, plant, area, location]
+            fields_number: [drawing_number, document_number, datasheet_number, revision, revision_purpose, sheet, date, scale, title, status]
+            fields_people: [drawn_by, drawn, prepared_by, prepared, designed_by, checked_by, checked, approved_by, approved, reviewed_by, issued_by]
+          # region types that act as drawing containers (views nest under sheets, diagrams under views)
+          drawing_region_types: [drawing_area, sheet, drawing, view, detail, inset, key_plan, panel, diagram, figure]
+          # object types whose own document_references are nested under them (instead of the Reference group)
+          reference_object_types: [reference_entry, document_reference, standard_reference, drawing_reference]
+          # extraction_method / region detector -> provenance method (prefix match for "rules:<ruleset>")
+          provenance_methods: {docling: docling, rules: rules, deterministic: rules, hybrid: rules, vlm: vlm,
+                               llm: vlm, manual: human, human: human, human_review: human, coverage: derived}
+          verified_statuses: [accepted, corrected]
+
+      # ---------------------------------------------------------------- objects: text
+      - {id: o_header, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [page_header, header]}]},
+         then: {category: text, group: header}}
+      - {id: o_footer, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [page_footer, footer, page_number]}]},
+         then: {category: text, group: footer}}
+      - {id: o_heading, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [heading, section, section_header, title]}]},
+         then: {category: text, group: section_heading}}
+      - {id: o_paragraph, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [paragraph, text_block, text]}]},
+         then: {category: text, group: paragraph}}
+      - {id: o_note, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [note, warning, caution, instruction, requirement, specification]}]},
+         then: {category: text, group: note_instruction}}
+      - {id: o_list, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [list]}]},
+         then: {category: text, group: list}}
+      - {id: o_list_item, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [list_item]}]},
+         then: {category: text, group: list, nest: parent, nested_group: list_item}}
+      - {id: o_caption, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [caption]}]},
+         then: {category: text, group: text_label, nest_edge: CAPTION_OF, nested_group: table_title}}
+      - {id: o_text_label, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [footnote, key_value, abbreviation, definition, label, text_label]}]},
+         then: {category: text, group: text_label}}
+      - {id: o_toc_entry, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [toc_entry]}]},
+         then: {category: text, group: toc_entry}}
+      - {id: o_formula, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [formula, equation]}]},
+         then: {category: text, group: formula}}
+      - {id: o_boilerplate, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [boilerplate]}]},
+         then: {category: text, group: boilerplate}}
+      # ---------------------------------------------------------------- objects: tables
+      - {id: o_revision_table, priority: 5, when: {all: [{field: node, eq: object}, {field: object_type, in: [table, revision_table]}, {field: object_subtype, in: [revision_table]}]},
+         then: {category: table, group: revision_table}}
+      - {id: o_revision_table_type, priority: 6, when: {all: [{field: node, eq: object}, {field: object_type, in: [revision_table]}]},
+         then: {category: table, group: revision_table}}
+      - {id: o_table, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [table, schedule, computational_table, ref_dwg_table]}]},
+         then: {category: table, group: table}}
+      - {id: o_table_part, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [table_row, table_cell]}]},
+         then: {category: table, group: table_row, nest: parent}}
+      - {id: o_revision, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [revision]}]},
+         then: {category: table, group: revision_entry, nest: parent}}
+      # ---------------------------------------------------------------- objects: drawings
+      - {id: o_drawing_view, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [drawing_view, view]}]},
+         then: {category: drawing, group: drawing_view, nest: view}}
+      - {id: o_finding_line, priority: 5, when: {all: [{field: node, eq: object}, {field: object_type, in: [finding, tag]}, {field: object_subtype, in: [line, pipe, pipe_spec]}]},
+         then: {category: drawing, group: line_pipe, nest: view}}
+      - {id: o_finding, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [finding, tag, equipment_tag]}]},
+         then: {category: drawing, group: equipment_tag, nest: view}}
+      - {id: o_component_line, priority: 5, when: {all: [{field: node, eq: object}, {field: object_type, in: [diagram_component]}, {field: object_subtype, in: [line, pipe, cable, duct, tubing, signal_line]}]},
+         then: {category: drawing, group: line_pipe, nest: view}}
+      - {id: o_component_connector, priority: 5, when: {all: [{field: node, eq: object}, {field: object_type, in: [diagram_component]}, {field: object_subtype, in: [off_page_connector, junction]}]},
+         then: {category: drawing, group: connection, nest: view}}
+      - {id: o_symbol, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [diagram_component, symbol, equipment_symbol]}]},
+         then: {category: drawing, group: symbol, nest: view}}
+      - {id: o_line, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [line, pipe]}]},
+         then: {category: drawing, group: line_pipe, nest: view}}
+      - {id: o_connection, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [connection, junction]}]},
+         then: {category: drawing, group: connection, nest: view}}
+      - {id: o_legend, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [legend]}]},
+         then: {category: drawing, group: legend, nest: view}}
+      - {id: o_legend_entry, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [legend_entry]}]},
+         then: {category: drawing, group: legend, nest: parent_or_view, nested_group: legend_entry}}
+      - {id: o_dimension, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [dimension, level, elevation]}]},
+         then: {category: drawing, group: dimension, nest: view}}
+      - {id: o_grid, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [grid, grid_line]}]},
+         then: {category: drawing, group: grid, nest: view}}
+      - {id: o_callout, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [callout, section_marker, reference_marker, detail_marker]}]},
+         then: {category: drawing, group: callout, nest: view}}
+      - {id: o_diagram, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [diagram_summary, diagram]}]},
+         then: {category: drawing, group: diagram_summary, nest: view}}
+      - {id: o_figure, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [figure, image_graphic]}]},
+         then: {category: drawing, group: figure, nest: view}}
+      # ---------------------------------------------------------------- objects: document metadata
+      - {id: o_title_block, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [title_block]}]},
+         then: {category: metadata, group: title_block}}
+      - {id: o_document_metadata, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [document_metadata]}]},
+         then: {category: metadata, group: document_metadata}}
+      - {id: o_datasheet, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [datasheet]}]},
+         then: {category: metadata, group: datasheet}}
+      - {id: o_datasheet_field, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [datasheet_field, datasheet_section]}]},
+         then: {category: metadata, group: datasheet, nest: parent, nested_group: datasheet_field}}
+      - {id: o_reference, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [reference_entry, document_reference, standard_reference, drawing_reference]}]},
+         then: {category: metadata, group: reference}}
+      - {id: o_stamp, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [stamp_or_signature]}]},
+         then: {category: metadata, group: stamp}}
+      # ---------------------------------------------------------------- objects: residual
+      - {id: o_residual, priority: 10, when: {all: [{field: node, eq: object}, {field: object_type, in: [residual_text, residual]}]},
+         then: {category: residual, group: residual_text}}
+      # ---------------------------------------------------------------- objects: unknown types
+      - {id: o_unknown_vlm, priority: 90, when: {all: [{field: node, eq: object}, {field: extraction_method, in: [vlm, llm]}]},
+         then: {category: drawing, group: other_drawing, nest: view}}
+      - {id: o_unknown, priority: 99, when: {field: node, eq: object}, then: {category: text, group: other_text}}
+
+      # ---------------------------------------------------------------- regions (others are not tree nodes)
+      - {id: r_header, priority: 10, when: {all: [{field: node, eq: region}, {field: region_type, in: [page_header]}]},
+         then: {category: text, group: header}}
+      - {id: r_footer, priority: 10, when: {all: [{field: node, eq: region}, {field: region_type, in: [page_footer]}]},
+         then: {category: text, group: footer}}
+      - {id: r_boilerplate, priority: 10, when: {all: [{field: node, eq: region}, {field: region_type, in: [boilerplate]}]},
+         then: {category: text, group: boilerplate}}
+      - {id: r_drawing, priority: 10, when: {all: [{field: node, eq: region}, {field: region_type, in: [drawing_area, sheet, drawing, view, detail, inset, key_plan, panel, diagram, figure]}]},
+         then: {category: drawing, group: drawing_region, nest: view}}
+      - {id: r_residual, priority: 10, when: {all: [{field: node, eq: region}, {field: region_type, in: [residual, residual_ink, residual_text]}]},
+         then: {category: residual, group: residual_region}}
+      - {id: r_other, priority: 99, when: {field: node, eq: region}, then: {category: null}}
